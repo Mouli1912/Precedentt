@@ -46,6 +46,19 @@ Up to eight results from each category are passed with the proposal to the decis
 
 ## Setup
 
+### Run the app with accounts and PostgreSQL
+
+Copy [.env.example](.env.example) to `.env` and replace the example database password and any API keys you use. The `.env` file is ignored by git. Start PostgreSQL, the FastAPI API, and the web app together:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
+
+Open `http://localhost:3000` and create an account. New accounts are assigned the `viewer` role. Set `COOKIE_SECURE=true` when serving the API over HTTPS. Passwords are Argon2-hashed, and expiring session tokens are stored hashed in PostgreSQL and delivered only in an httpOnly cookie. Administrators can assign roles through `PATCH /auth/users/{user_id}/role`.
+
+To bootstrap the first administrator, promote an existing account's `users.role` to `admin` in PostgreSQL; subsequent role changes can use the administrator-only endpoint.
+
 ### Run the web demo (mock mode)
 
 Requirements: Node.js 20.9 or newer (Next.js 16, as specified in [frontend/package.json](frontend/package.json)), and npm.
@@ -56,24 +69,17 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The app uses its fixture data by default, so this path needs no API keys or Hindsight service. The included Docker Compose file also starts only this mock-mode web app:
-
-```powershell
-docker compose up --build
-```
+Open `http://localhost:3000`. The app uses its fixture data by default, so this path needs no API keys or Hindsight service. Account creation and login still require the API and PostgreSQL services above.
 
 ### Run the decision-memory API against Hindsight
 
-This requires a reachable Hindsight service, its bank/API credentials as applicable, and an LLM key. The backend reads process environment variables; copying [.env.example](.env.example) alone does not load them into the process.
+This requires a reachable Hindsight service, its bank/API credentials as applicable, and an LLM key. Copy [.env.example](.env.example) to `.env`; the backend loads it automatically for local development.
 
-In PowerShell, from the repository root, set the relevant values for your environment:
+In PowerShell, from the repository root, start the database, install dependencies, and run the API:
 
 ```powershell
-$env:HINDSIGHT_BASE_URL = "http://localhost:8888"
-$env:HINDSIGHT_API_KEY = "<your-key>"
-$env:HINDSIGHT_BANK_ID = "precedent-team-memory"
-$env:ANTHROPIC_API_KEY = "<your-key>"
-$env:DECISION_LLM_PROVIDER = "anthropic"
+Copy-Item .env.example .env
+docker compose up -d postgres
 python -m pip install -r backend/requirements.txt
 python -m uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
@@ -87,7 +93,7 @@ cd frontend
 npm run dev
 ```
 
-[`docker-compose.yml`](docker-compose.yml) does not provision Hindsight or the backend. In this checkout, the FastAPI app currently mounts the decision router only; live incident intake, incident triage, and resolution retention still need implementation.
+[`docker-compose.yml`](docker-compose.yml) provisions PostgreSQL and the FastAPI backend, but does not provision Hindsight. Live incident intake, incident triage, and resolution retention still need implementation.
 
 ## Checks
 

@@ -2,11 +2,12 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { BrainCircuit, Menu, X, Cpu, ChevronDown, Check } from 'lucide-react';
 import { useAppContext, ROLE_OPTIONS, UserRole } from '@/lib/app-context';
 import { useToast } from '@/components/ui/Toast';
+import { logOut } from '@/lib/api';
 
 const navItems = [
   { label: 'Incidents', href: '/' },
@@ -18,12 +19,13 @@ const navItems = [
 
 export const Navigation: React.FC = () => {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const roleMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const { demoMode, toggleDemoMode, role, setRole, roleMeta } = useAppContext();
-  const { info, memory: toastMemory } = useToast();
+  const { demoMode, toggleDemoMode, role, setRole, roleMeta, user, clearUser } = useAppContext();
+  const { info, memory: toastMemory, error: toastError } = useToast();
 
   const isActive = (href: string) => {
     if (href === '/') {
@@ -65,6 +67,17 @@ export const Navigation: React.FC = () => {
     setRole(nextRole);
     setRoleMenuOpen(false);
     info('Role switched', `Previewing UI as ${nextRole}`);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logOut();
+      clearUser();
+      setMobileOpen(false);
+      router.push('/login');
+    } catch (reason) {
+      toastError('Could not log out', reason instanceof Error ? reason.message : undefined);
+    }
   };
 
   return (
@@ -163,7 +176,8 @@ export const Navigation: React.FC = () => {
           </button>
 
           {/* Role Switcher Dropdown */}
-          <div className="relative hidden sm:block" ref={roleMenuRef}>
+          {demoMode && (
+            <div className="relative hidden sm:block" ref={roleMenuRef}>
             <button
               type="button"
               onClick={() => setRoleMenuOpen((prev) => !prev)}
@@ -236,14 +250,32 @@ export const Navigation: React.FC = () => {
                 })}
               </div>
             )}
-          </div>
+            </div>
+          )}
 
-          <div
-            className="w-8 h-8 rounded-full bg-primary-soft border border-primary/20 text-primary font-semibold text-xs flex items-center justify-center select-none"
-            title={`Logged in as alex.chen@team.internal (${role})`}
-          >
-            AC
-          </div>
+          {user ? (
+            <>
+              <Link
+                href="/profile"
+                aria-label={`Profile for ${user.email}`}
+                title={`${user.email} (${user.role})`}
+                className="w-8 h-8 rounded-full bg-primary-soft border border-primary/20 text-primary font-semibold text-xs flex items-center justify-center select-none"
+              >
+                {user.email.slice(0, 2).toUpperCase()}
+              </Link>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="hidden sm:inline-flex px-2.5 py-1 rounded-btn text-xs font-medium text-text-muted hover:text-text hover:bg-surface-muted"
+              >
+                Log out
+              </button>
+            </>
+          ) : (
+            <Link href="/login" className="hidden sm:inline-flex px-2.5 py-1 rounded-btn text-xs font-medium text-primary hover:bg-primary-soft">
+              Log in
+            </Link>
+          )}
 
           {/* Mobile Menu Toggle */}
           <button
@@ -277,6 +309,20 @@ export const Navigation: React.FC = () => {
               </Link>
             );
           })}
+          {user ? (
+            <div className="flex items-center justify-between px-3 py-2 border-t border-border mt-1">
+              <Link href="/profile" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-primary">
+                Profile
+              </Link>
+              <button type="button" onClick={() => void handleLogout()} className="text-sm text-text-muted">
+                Log out
+              </button>
+            </div>
+          ) : (
+            <Link href="/login" onClick={() => setMobileOpen(false)} className="px-3 py-2 text-sm font-medium text-primary">
+              Log in
+            </Link>
+          )}
 
           <div className="pt-2 mt-1 border-t border-border flex flex-col gap-2">
             <div className="flex items-center justify-between px-3 py-1.5">
@@ -297,21 +343,23 @@ export const Navigation: React.FC = () => {
               </button>
             </div>
 
-            <div className="px-3 py-1.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-text">Role</span>
-              <select
-                aria-label="Select role"
-                value={role}
-                onChange={(e) => handleSelectRole(e.target.value as UserRole)}
-                className="text-xs px-2 py-1 rounded-btn border border-border bg-surface text-text"
-              >
-                {ROLE_OPTIONS.map((opt) => (
-                  <option key={opt.role} value={opt.role}>
-                    {opt.role}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {demoMode && (
+              <div className="px-3 py-1.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-text">Role Preview</span>
+                <select
+                  aria-label="Select role"
+                  value={role}
+                  onChange={(e) => handleSelectRole(e.target.value as UserRole)}
+                  className="text-xs px-2 py-1 rounded-btn border border-border bg-surface text-text"
+                >
+                  {ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.role} value={opt.role}>
+                      {opt.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
       )}

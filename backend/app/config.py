@@ -3,6 +3,29 @@
 import os
 from functools import lru_cache
 from pydantic import BaseModel
+from dotenv import load_dotenv
+from sqlalchemy.engine import URL
+
+load_dotenv()
+
+
+def _database_url() -> str:
+    """Build a database URL from environment-only credentials."""
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        return database_url
+
+    password = os.getenv("POSTGRES_PASSWORD")
+    if not password:
+        return ""
+    return URL.create(
+        "postgresql+psycopg",
+        username=os.getenv("POSTGRES_USER", "precedent"),
+        password=password,
+        host=os.getenv("DATABASE_HOST", "localhost"),
+        port=5432,
+        database=os.getenv("POSTGRES_DB", "precedent_db"),
+    ).render_as_string(hide_password=False)
 
 
 class Settings(BaseModel):
@@ -17,11 +40,14 @@ class Settings(BaseModel):
     anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
     decision_llm_provider: str = os.getenv("DECISION_LLM_PROVIDER", "anthropic")
-    database_url: str = os.getenv(
-        "DATABASE_URL", "postgresql://precedent:precedent@localhost:5432/precedent_db"
-    )
+    database_url: str = _database_url()
     redis_url: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     webhook_secret: str = os.getenv("WEBHOOK_SECRET", "")
+    cookie_secure: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+    session_lifetime_days: int = int(os.getenv("SESSION_LIFETIME_DAYS", "7"))
+    cors_allowed_origins: list[str] = os.getenv(
+        "CORS_ALLOWED_ORIGINS", "http://localhost:3000"
+    ).split(",")
 
 
 @lru_cache

@@ -46,7 +46,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const url = `${API_BASE_URL}${path}`;
   let res: Response;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url, { ...init, credentials: 'include' });
   } catch {
     throw new Error(
       `Backend is unreachable at ${API_BASE_URL}. Start the backend server or turn Demo Mode ON.`
@@ -65,6 +65,70 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
     throw new Error(`Backend request failed (${res.status}) for ${path}${detail}`);
   }
   return res;
+}
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  role: 'admin' | 'SRE' | 'viewer';
+}
+
+export async function authRequest<T>(
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+    });
+  } catch {
+    throw new Error(`Account service is unreachable at ${API_BASE_URL}.`);
+  }
+  if (!response.ok) {
+    let message = `Account request failed (${response.status}).`;
+    try {
+      const body = await response.json();
+      if (typeof body.detail === 'string') message = body.detail;
+      else if (Array.isArray(body.detail)) {
+        message = body.detail.map((item: { msg?: string }) => item.msg).join(', ');
+      }
+    } catch {
+      // Keep the HTTP status message when the response is not JSON.
+    }
+    throw new Error(message);
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json();
+}
+
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  try {
+    return await authRequest<AuthUser>('/auth/me');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Authentication required') return null;
+    throw error;
+  }
+}
+
+export function signUp(email: string, password: string): Promise<AuthUser> {
+  return authRequest<AuthUser>('/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function logIn(email: string, password: string): Promise<AuthUser> {
+  return authRequest<AuthUser>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function logOut(): Promise<void> {
+  return authRequest<void>('/auth/logout', { method: 'POST' });
 }
 
 const delay = (ms = 600) => new Promise((resolve) => setTimeout(resolve, ms));

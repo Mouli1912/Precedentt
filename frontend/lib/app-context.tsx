@@ -1,9 +1,14 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { DEFAULT_DEMO_MODE, setRuntimeDemoMode } from './api';
+import {
+  DEFAULT_DEMO_MODE,
+  getCurrentUser,
+  setRuntimeDemoMode,
+} from './api';
+import type { AuthUser } from './api';
 
-export type UserRole = 'SRE Primary' | 'SRE Secondary' | 'Manager' | 'Viewer';
+export type UserRole = 'admin' | 'SRE' | 'viewer';
 
 export interface RolePermissions {
   canFireAlert: boolean;
@@ -25,8 +30,8 @@ export interface RoleMeta {
 
 export const ROLE_OPTIONS: RoleMeta[] = [
   {
-    role: 'SRE Primary',
-    description: 'Full triage, feedback, memory edits & incident resolution',
+    role: 'admin',
+    description: 'Full access, including user and role administration',
     dotColor: 'bg-emerald-500',
     badgeColor: 'text-emerald-700 bg-emerald-50 border-emerald-200',
     permissions: {
@@ -40,37 +45,22 @@ export const ROLE_OPTIONS: RoleMeta[] = [
     },
   },
   {
-    role: 'SRE Secondary',
-    description: 'Triage feedback, memory corrections & deploy simulations',
+    role: 'SRE',
+    description: 'Operational access for incident response and decision updates',
     dotColor: 'bg-sky-500',
     badgeColor: 'text-sky-700 bg-sky-50 border-sky-200',
     permissions: {
-      canFireAlert: false,
-      canResolveIncident: false,
+      canFireAlert: true,
+      canResolveIncident: true,
       canTriageFeedback: true,
       canCorrectMemory: true,
       canSimulateDeploy: true,
-      canLogDecision: false,
-      canDecisionFeedback: true,
-    },
-  },
-  {
-    role: 'Manager',
-    description: 'Decision logging, feedback & reliability oversight',
-    dotColor: 'bg-amber-500',
-    badgeColor: 'text-amber-700 bg-amber-50 border-amber-200',
-    permissions: {
-      canFireAlert: false,
-      canResolveIncident: false,
-      canTriageFeedback: false,
-      canCorrectMemory: false,
-      canSimulateDeploy: false,
       canLogDecision: true,
       canDecisionFeedback: true,
     },
   },
   {
-    role: 'Viewer',
+    role: 'viewer',
     description: 'Read-only access across incidents, deploys & memory',
     dotColor: 'bg-slate-400',
     badgeColor: 'text-slate-600 bg-slate-100 border-slate-200',
@@ -94,6 +84,10 @@ interface AppContextValue {
   setRole: (role: UserRole) => void;
   roleMeta: RoleMeta;
   permissions: RolePermissions;
+  user: AuthUser | null;
+  authLoading: boolean;
+  refreshAuth: () => Promise<void>;
+  clearUser: () => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -103,11 +97,24 @@ const ROLE_STORAGE_KEY = 'precedent_user_role';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [demoMode, setDemoModeState] = useState<boolean>(DEFAULT_DEMO_MODE);
-  const [role, setRoleState] = useState<UserRole>('SRE Primary');
+  const [previewRole, setPreviewRole] = useState<UserRole>('SRE');
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const refreshAuth = useCallback(async () => {
+    try {
+      setUser(await getCurrentUser());
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
 
   // Hydrate persisted preferences on client mount
   useEffect(() => {
     let cancelled = false;
+    void refreshAuth().catch(() => {
+      if (!cancelled) setAuthLoading(false);
+    });
     void Promise.resolve().then(() => {
       if (cancelled) return;
       try {
@@ -117,9 +124,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setRuntimeDemoMode(parsed);
           setDemoModeState(parsed);
         }
-        const savedRole = window.localStorage.getItem(ROLE_STORAGE_KEY) as UserRole | null;
+        const savedRole = window.localStorage.getItem(ROLE_STORAGE_KEY);
         if (savedRole && ROLE_OPTIONS.some((r) => r.role === savedRole)) {
-          setRoleState(savedRole);
+          setPreviewRole(savedRole as UserRole);
         }
       } catch {
         // ignore storage errors
@@ -128,7 +135,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshAuth]);
 
   const setDemoMode = useCallback((enabled: boolean) => {
     setRuntimeDemoMode(enabled);
@@ -154,14 +161,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const setRole = useCallback((nextRole: UserRole) => {
-    setRoleState(nextRole);
+    if (!demoMode) return;
+    setPreviewRole(nextRole);
     try {
       window.localStorage.setItem(ROLE_STORAGE_KEY, nextRole);
     } catch {
       // ignore storage errors
     }
-  }, []);
+  }, [demoMode]);
 
+  const role = demoMode ? previewRole : user?.role ?? 'viewer';
   const roleMeta = useMemo(
     () => ROLE_OPTIONS.find((r) => r.role === role) || ROLE_OPTIONS[0],
     [role]
@@ -176,8 +185,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setRole,
       roleMeta,
       permissions: roleMeta.permissions,
+      user,
+      authLoading,
+      refreshAuth,
+      clearUser: () => setUser(null),
     }),
-    [demoMode, setDemoMode, toggleDemoMode, role, setRole, roleMeta]
+    [demoMode, setDemoMode, toggleDemoMode, role, setRole, roleMeta, user, authLoading, refreshAuth]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

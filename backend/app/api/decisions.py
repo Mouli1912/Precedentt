@@ -4,9 +4,10 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+from app.auth import get_current_user, require_roles
 from app.agent.llm_client import generate_decision_verdict
 from app.agent.schemas import (
     DecisionAskRequest,
@@ -17,6 +18,7 @@ from app.agent.schemas import (
     DecisionRetainRequest,
 )
 from app.config import get_settings
+from app.db.models import User
 from app.memory.gateway import HindsightGateway, HindsightGatewayError
 
 router = APIRouter(prefix="/decisions", tags=["decisions"])
@@ -53,7 +55,10 @@ def _format_decision_content(payload: DecisionRetainRequest, decision_id: str, d
 
 
 @router.post("", response_model=DecisionEntry)
-async def create_decision(payload: DecisionRetainRequest) -> Any:
+async def create_decision(
+    payload: DecisionRetainRequest,
+    _user: User = Depends(require_roles("admin", "SRE")),
+) -> Any:
     """Retain a technical or incident-derived decision into Hindsight."""
     settings = get_settings()
     gateway = HindsightGateway()
@@ -112,6 +117,7 @@ async def create_decision(payload: DecisionRetainRequest) -> Any:
 async def list_decisions(
     outcome: Optional[str] = None,
     service: Optional[str] = None,
+    _user: User = Depends(get_current_user),
 ) -> Any:
     """List recorded decisions, optionally filtered by outcome or service."""
     try:
@@ -126,7 +132,9 @@ async def list_decisions(
 
 
 @router.delete("")
-async def reset_decisions() -> Any:
+async def reset_decisions(
+    _user: User = Depends(require_roles("admin")),
+) -> Any:
     """Clear the in-memory decisions index (used by seed_decisions --reset)."""
     try:
         count = len(_DECISIONS_STORE)
@@ -137,7 +145,10 @@ async def reset_decisions() -> Any:
 
 
 @router.post("/ask", response_model=DecisionAskResponse)
-async def ask_decisions(payload: DecisionAskRequest) -> Any:
+async def ask_decisions(
+    payload: DecisionAskRequest,
+    _user: User = Depends(get_current_user),
+) -> Any:
     """
     Recall related decisions AND past incidents from Hindsight (when memory=True),
     then evaluate the proposal with the LLM and return {verdict, headline, why, cited[]}.
@@ -215,7 +226,10 @@ async def ask_decisions(payload: DecisionAskRequest) -> Any:
 
 
 @router.post("/feedback")
-async def record_decision_feedback(payload: DecisionFeedbackRequest) -> Any:
+async def record_decision_feedback(
+    payload: DecisionFeedbackRequest,
+    _user: User = Depends(require_roles("admin", "SRE")),
+) -> Any:
     """Retain 'useful' / 'not_relevant' feedback as a memory so future recalls improve."""
     settings = get_settings()
     gateway = HindsightGateway()
@@ -248,7 +262,9 @@ async def record_decision_feedback(payload: DecisionFeedbackRequest) -> Any:
 
 
 @router.get("/insights", response_model=DecisionInsightsResponse)
-async def get_decision_insights() -> Any:
+async def get_decision_insights(
+    _user: User = Depends(get_current_user),
+) -> Any:
     """Use Hindsight reflect to summarize patterns in why decisions worked or failed."""
     settings = get_settings()
     gateway = HindsightGateway()
