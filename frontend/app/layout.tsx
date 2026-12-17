@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Navigation } from '@/components/ui/Navigation';
 import { ToastProvider } from '@/components/ui/Toast';
+import { AppProvider } from '@/lib/app-context';
 
 export const metadata: Metadata = {
   title: 'Precedent — On-Call Memory-Backed Incident Response',
@@ -17,12 +18,14 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased font-sans">
       <body className="min-h-full flex flex-col bg-bg text-text font-sans selection:bg-primary-soft selection:text-primary">
-        <ToastProvider>
-          <Navigation />
-          <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-6">
-            {children}
-          </main>
-        </ToastProvider>
+        <AppProvider>
+          <ToastProvider>
+            <Navigation />
+            <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-6">
+              {children}
+            </main>
+          </ToastProvider>
+        </AppProvider>
       </body>
     </html>
   );

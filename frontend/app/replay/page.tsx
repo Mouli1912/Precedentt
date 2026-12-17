@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ReplayPoint } from '@/lib/types';
-import { getReplay, IS_MOCK_MODE } from '@/lib/api';
+import { getReplay } from '@/lib/api';
+import { useAppContext } from '@/lib/app-context';
+import { BackendErrorBanner } from '@/components/ui/BackendErrorBanner';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -19,23 +21,29 @@ import {
 import { BrainCircuit, ZapOff, Activity } from 'lucide-react';
 
 export default function ReplayPage() {
+  const { demoMode } = useAppContext();
   const [data, setData] = useState<ReplayPoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadReplay = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      const points = await getReplay();
+      setData(points);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load replay data';
+      setLoadError(msg);
+      setData([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function load() {
-      try {
-        setLoading(true);
-        const points = await getReplay();
-        setData(points);
-      } catch (err) {
-        console.error('Failed to load replay data', err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
+    void Promise.resolve().then(() => loadReplay());
+  }, [loadReplay, demoMode]);
 
   const latestPoint = useMemo(() => {
     if (data.length === 0) return { memory_on_top1: 83, memory_off_top1: 30 };
@@ -55,7 +63,7 @@ export default function ReplayPage() {
             <h1 className="text-2xl font-semibold text-text tracking-tight">
               Memory Replay & Learning Curve
             </h1>
-            {IS_MOCK_MODE && (
+            {demoMode && (
               <Badge variant="memory" size="sm">
                 Sample data
               </Badge>
@@ -66,6 +74,8 @@ export default function ReplayPage() {
           </p>
         </div>
       </div>
+
+      {loadError && <BackendErrorBanner message={loadError} onRetry={loadReplay} />}
 
       {/* Top Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

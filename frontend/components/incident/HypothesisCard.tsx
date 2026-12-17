@@ -30,6 +30,7 @@ export interface HypothesisCardProps {
   ) => void;
   onPreFillResolve?: (hypothesis: Hypothesis) => void;
   isHero?: boolean;
+  canFeedback?: boolean;
 }
 
 export const HypothesisCard: React.FC<HypothesisCardProps> = ({
@@ -39,6 +40,7 @@ export const HypothesisCard: React.FC<HypothesisCardProps> = ({
   onFeedback,
   onPreFillResolve,
   isHero = false,
+  canFeedback = true,
 }) => {
   const { info, success, error } = useToast();
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -243,74 +245,82 @@ export const HypothesisCard: React.FC<HypothesisCardProps> = ({
 
         {/* Feedback Buttons */}
         <div className="flex items-center gap-2">
-          {feedbackState === 'none' && (
+          {!canFeedback ? (
+            <span className="text-[11px] font-mono text-text-muted bg-surface px-2 py-1 rounded border border-border">
+              Feedback restricted for current role
+            </span>
+          ) : (
             <>
-              <Button
-                variant="secondary"
-                size="sm"
-                isLoading={isSubmitting}
-                leftIcon={<ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />}
-                onClick={() => handleFeedback('accept')}
-              >
-                Accept
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                isLoading={isSubmitting}
-                leftIcon={<ThumbsDown className="w-3.5 h-3.5 text-text-muted" />}
-                onClick={() => handleFeedback('reject')}
-              >
-                Reject
-              </Button>
+              {feedbackState === 'none' && (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isLoading={isSubmitting}
+                    leftIcon={<ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />}
+                    onClick={() => handleFeedback('accept')}
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isLoading={isSubmitting}
+                    leftIcon={<ThumbsDown className="w-3.5 h-3.5 text-text-muted" />}
+                    onClick={() => handleFeedback('reject')}
+                  >
+                    Reject
+                  </Button>
+                </>
+              )}
+
+              {feedbackState === 'accepted' && (
+                <div className="flex items-center gap-2">
+                  <span className="text-emerald-700 font-medium flex items-center gap-1 mr-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Accepted
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isLoading={isSubmitting}
+                    leftIcon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
+                    onClick={() => handleFeedback('worked')}
+                  >
+                    This worked
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isLoading={isSubmitting}
+                    leftIcon={<XCircle className="w-3.5 h-3.5 text-danger" />}
+                    onClick={() => handleFeedback('failed')}
+                  >
+                    This didn&apos;t work
+                  </Button>
+                </div>
+              )}
+
+              {feedbackState === 'worked' && (
+                <span className="text-emerald-700 font-medium flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Verified fix recorded in team memory
+                </span>
+              )}
+
+              {feedbackState === 'failed' && (
+                <span className="text-red-700 font-medium flex items-center gap-1">
+                  <XCircle className="w-3.5 h-3.5 text-red-600" />
+                  Added to Avoid List
+                </span>
+              )}
+
+              {feedbackState === 'rejected' && (
+                <span className="text-text-muted font-medium flex items-center gap-1">
+                  <XCircle className="w-3.5 h-3.5" />
+                  Dismissed
+                </span>
+              )}
             </>
-          )}
-
-          {feedbackState === 'accepted' && (
-            <div className="flex items-center gap-2">
-              <span className="text-emerald-700 font-medium flex items-center gap-1 mr-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Accepted
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                isLoading={isSubmitting}
-                leftIcon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
-                onClick={() => handleFeedback('worked')}
-              >
-                This worked
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                isLoading={isSubmitting}
-                leftIcon={<XCircle className="w-3.5 h-3.5 text-danger" />}
-                onClick={() => handleFeedback('failed')}
-              >
-                This didn&apos;t work
-              </Button>
-            </div>
-          )}
-
-          {feedbackState === 'worked' && (
-            <span className="text-emerald-700 font-medium flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              Verified fix recorded in team memory
-            </span>
-          )}
-
-          {feedbackState === 'failed' && (
-            <span className="text-red-700 font-medium flex items-center gap-1">
-              <XCircle className="w-3.5 h-3.5 text-red-600" />
-              Added to Avoid List
-            </span>
-          )}
-
-          {feedbackState === 'rejected' && (
-            <span className="text-text-muted font-medium flex items-center gap-1">
-              <XCircle className="w-3.5 h-3.5" />
-              Dismissed
-            </span>
           )}
         </div>
       </div>

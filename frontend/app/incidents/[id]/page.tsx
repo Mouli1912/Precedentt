@@ -17,8 +17,9 @@ import {
   sendFeedback,
   resolveIncident,
   recallDecisionsForIncident,
-  IS_MOCK_MODE,
 } from '@/lib/api';
+import { useAppContext } from '@/lib/app-context';
+import { BackendErrorBanner } from '@/components/ui/BackendErrorBanner';
 import {
   MOCK_TRIAGE_MEMORY_ON,
   MOCK_TRIAGE_MEMORY_OFF,
@@ -60,10 +61,12 @@ export default function IncidentViewPage({
   const resolvedParams = use(params);
   const incidentId = resolvedParams.id;
   const { success, info, error, memory: toastMemory } = useToast();
+  const { demoMode, permissions } = useAppContext();
 
   // Core incident state
   const [incident, setIncident] = useState<Incident | null>(null);
   const [loadingIncident, setLoadingIncident] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Triage state
   const [memoryEnabled, setMemoryEnabled] = useState(true);
@@ -84,55 +87,50 @@ export default function IncidentViewPage({
     useState<Hypothesis | null>(null);
 
   // Load Incident & Initial Triage
-  useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      try {
-        setLoadingIncident(true);
-        const inc = await getIncident(incidentId);
-        if (!isMounted) return;
-        setIncident(inc);
+  const loadData = useCallback(async () => {
+    try {
+      setLoadingIncident(true);
+      setLoadError(null);
+      const inc = await getIncident(incidentId);
+      setIncident(inc);
 
-        // Initial timeline
-        setTimelineEvents([...MOCK_TIMELINE]);
+      // Initial timeline
+      setTimelineEvents([...MOCK_TIMELINE]);
 
-        // Run initial triage with memory ON + recall related decisions for incident description
-        setIsTriaging(true);
-        const [result, recalledDecisions] = await Promise.all([
-          triage(incidentId, 'on'),
-          inc
-            ? recallDecisionsForIncident(`${inc.title} ${inc.signature}`, inc.service)
-            : Promise.resolve([]),
-        ]);
-        if (!isMounted) return;
-        setTriageResult(result);
-        setRelatedDecisions(
-          recalledDecisions.length > 0
-            ? recalledDecisions
-            : result.related_decisions || []
-        );
-        if (result.hypotheses.length > 0) {
-          setAvoidItems(result.hypotheses[0].avoid || []);
-        }
-      } catch (err) {
-        console.error('Failed to load incident data', err);
-      } finally {
-        if (isMounted) {
-          setLoadingIncident(false);
-          setIsTriaging(false);
-        }
+      // Run initial triage with memory ON + recall related decisions for incident description
+      setIsTriaging(true);
+      const [result, recalledDecisions] = await Promise.all([
+        triage(incidentId, 'on'),
+        inc
+          ? recallDecisionsForIncident(`${inc.title} ${inc.signature}`, inc.service)
+          : Promise.resolve([]),
+      ]);
+      setTriageResult(result);
+      setRelatedDecisions(
+        recalledDecisions.length > 0
+          ? recalledDecisions
+          : result.related_decisions || []
+      );
+      if (result.hypotheses.length > 0) {
+        setAvoidItems(result.hypotheses[0].avoid || []);
       }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load incident data';
+      setLoadError(msg);
+      setIncident(null);
+    } finally {
+      setLoadingIncident(false);
+      setIsTriaging(false);
     }
-
-    loadData();
-    return () => {
-      isMounted = false;
-    };
   }, [incidentId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadData());
+  }, [loadData, demoMode]);
 
   // Live updates / Polling when not mock mode
   useEffect(() => {
-    if (IS_MOCK_MODE) return;
+    if (demoMode || loadError) return;
 
     // SSE connection if supported, or polling fallback
     let eventSource: EventSource | null = null;
@@ -163,7 +161,7 @@ export default function IncidentViewPage({
     return () => {
       if (eventSource) eventSource.close();
     };
-  }, [incidentId]);
+  }, [incidentId, demoMode, loadError]);
 
   // Handle Memory Toggle Switch
   const handleMemoryToggle = async (enabled: boolean) => {
@@ -354,6 +352,21 @@ export default function IncidentViewPage({
     }
   };
 
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-text"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to incidents
+        </Link>
+        <BackendErrorBanner message={loadError} onRetry={loadData} />
+      </div>
+    );
+  }
+
   if (loadingIncident || !incident) {
     return (
       <div className="space-y-6">
@@ -430,14 +443,20 @@ export default function IncidentViewPage({
 
           {/* Resolve Incident Button */}
           {incident.status !== 'resolved' ? (
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<CheckCircle2 className="w-4 h-4 text-white" />}
-              onClick={() => setIsResolveDrawerOpen(true)}
-            >
-              Resolve incident
-            </Button>
+            permissions.canResolveIncident ? (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<CheckCircle2 className="w-4 h-4 text-white" />}
+                onClick={() => setIsResolveDrawerOpen(true)}
+              >
+                Resolve incident
+              </Button>
+            ) : (
+              <span className="text-[11px] font-mono text-text-muted bg-surface-muted px-2.5 py-1.5 rounded-btn border border-border">
+                Resolve: SRE Primary only
+              </span>
+            )
           ) : (
             <span className="text-xs font-medium text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-btn border border-emerald-200 flex items-center gap-1.5 font-mono">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -571,6 +590,7 @@ export default function IncidentViewPage({
                   hypothesis={hypothesis}
                   rank={idx + 1}
                   isHero={idx === 0}
+                  canFeedback={permissions.canTriageFeedback}
                   onCitationClick={handleCitationClick}
                   onFeedback={handleFeedback}
                   onPreFillResolve={(hyp) => {
@@ -595,6 +615,7 @@ export default function IncidentViewPage({
                 <MemoryPanel
                   precedents={triageResult.precedents}
                   highlightedId={highlightedPrecedentId}
+                  canCorrect={permissions.canCorrectMemory}
                 />
               ) : memoryEnabled && triageResult.precedents.length === 0 ? (
                 <Card padding="md" className="bg-violet-50/30 border-violet-200 text-xs">

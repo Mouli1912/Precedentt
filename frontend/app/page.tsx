@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -8,7 +8,9 @@ import {
   Severity,
   IncidentStatus,
 } from '@/lib/types';
-import { listIncidents, fireDemoAlert, IS_MOCK_MODE } from '@/lib/api';
+import { listIncidents, fireDemoAlert } from '@/lib/api';
+import { useAppContext } from '@/lib/app-context';
+import { BackendErrorBanner } from '@/components/ui/BackendErrorBanner';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -33,9 +35,11 @@ import {
 
 export default function IncidentsPage() {
   const router = useRouter();
-  const { success } = useToast();
+  const { success, error } = useToast();
+  const { demoMode, permissions } = useAppContext();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [firingAlert, setFiringAlert] = useState(false);
 
   // Filter state
@@ -44,20 +48,24 @@ export default function IncidentsPage() {
   const [severityFilter, setSeverityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        const data = await listIncidents();
-        setIncidents(data);
-      } catch (err) {
-        console.error('Failed to load incidents', err);
-      } finally {
-        setLoading(false);
-      }
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      const data = await listIncidents();
+      setIncidents(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load incidents';
+      setLoadError(msg);
+      setIncidents([]);
+    } finally {
+      setLoading(false);
     }
-    loadData();
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadData());
+  }, [loadData, demoMode]);
 
   const handleFireDemoAlert = async () => {
     try {
@@ -66,7 +74,8 @@ export default function IncidentsPage() {
       success('Alert Triggered', `Hero alert fired: ${res.incident_id}`);
       router.push(`/incidents/${res.incident_id}`);
     } catch (err) {
-      console.error(err);
+      const msg = err instanceof Error ? err.message : 'Failed to trigger demo alert';
+      error('Backend Error', msg);
     } finally {
       setFiringAlert(false);
     }
@@ -190,7 +199,7 @@ export default function IncidentsPage() {
           </p>
         </div>
         <div>
-          {!IS_MOCK_MODE && (
+          {!demoMode && permissions.canFireAlert && (
             <Button
               variant="secondary"
               size="md"
@@ -201,7 +210,7 @@ export default function IncidentsPage() {
               Fire demo alert
             </Button>
           )}
-          {IS_MOCK_MODE && (
+          {demoMode && (
             <Link href="/incidents/INC-031">
               <Button
                 variant="secondary"
@@ -214,6 +223,8 @@ export default function IncidentsPage() {
           )}
         </div>
       </div>
+
+      {loadError && <BackendErrorBanner message={loadError} onRetry={loadData} />}
 
       {/* 5. Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

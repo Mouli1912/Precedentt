@@ -21,6 +21,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useToast } from '@/components/ui/Toast';
 import { MemoryToggle } from '@/components/incident/MemoryToggle';
+import { useAppContext } from '@/lib/app-context';
+import { BackendErrorBanner } from '@/components/ui/BackendErrorBanner';
 import {
   Scale,
   ShieldAlert,
@@ -46,6 +48,7 @@ type DecisionsTab = 'ask' | 'log' | 'memory';
 
 export default function DecisionsPage() {
   const { success, memory: toastMemory, error, info } = useToast();
+  const { demoMode, permissions } = useAppContext();
 
   // Active tab: Ask | Log | Memory
   const [activeTab, setActiveTab] = useState<DecisionsTab>('ask');
@@ -104,8 +107,11 @@ export default function DecisionsPage() {
   }, []);
 
   useEffect(() => {
-    loadDecisions();
-  }, [loadDecisions]);
+    void Promise.resolve().then(() => loadDecisions());
+  }, [loadDecisions, demoMode]);
+
+  const currentTab: DecisionsTab =
+    !permissions.canLogDecision && activeTab === 'log' ? 'ask' : activeTab;
 
   const filteredDecisions = useMemo(() => {
     return decisions.filter((d) => {
@@ -427,36 +433,38 @@ export default function DecisionsPage() {
                               {mem.reason}
                             </p>
 
-                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={fb === 'useful' ? 'primary' : 'secondary'}
-                                disabled={busy || fb !== undefined}
-                                leftIcon={<ThumbsUp className="w-3 h-3" />}
-                                onClick={() =>
-                                  handleCitationFeedback(mem.id, 'useful')
-                                }
-                              >
-                                {fb === 'useful' ? 'Useful recall ✓' : 'Useful recall'}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={
-                                  fb === 'not_relevant' ? 'danger' : 'ghost'
-                                }
-                                disabled={busy || fb !== undefined}
-                                leftIcon={<ThumbsDown className="w-3 h-3" />}
-                                onClick={() =>
-                                  handleCitationFeedback(mem.id, 'not_relevant')
-                                }
-                              >
-                                {fb === 'not_relevant'
-                                  ? 'Not relevant ✓'
-                                  : 'Not relevant'}
-                              </Button>
-                            </div>
+                            {permissions.canDecisionFeedback && (
+                              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={fb === 'useful' ? 'primary' : 'secondary'}
+                                  disabled={busy || fb !== undefined}
+                                  leftIcon={<ThumbsUp className="w-3 h-3" />}
+                                  onClick={() =>
+                                    handleCitationFeedback(mem.id, 'useful')
+                                  }
+                                >
+                                  {fb === 'useful' ? 'Useful recall ✓' : 'Useful recall'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={
+                                    fb === 'not_relevant' ? 'danger' : 'ghost'
+                                  }
+                                  disabled={busy || fb !== undefined}
+                                  leftIcon={<ThumbsDown className="w-3 h-3" />}
+                                  onClick={() =>
+                                    handleCitationFeedback(mem.id, 'not_relevant')
+                                  }
+                                >
+                                  {fb === 'not_relevant'
+                                    ? 'Not relevant ✓'
+                                    : 'Not relevant'}
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -507,36 +515,38 @@ export default function DecisionsPage() {
                               {inc.reason}
                             </p>
 
-                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={fb === 'useful' ? 'primary' : 'secondary'}
-                                disabled={busy || fb !== undefined}
-                                leftIcon={<ThumbsUp className="w-3 h-3" />}
-                                onClick={() =>
-                                  handleCitationFeedback(inc.id, 'useful')
-                                }
-                              >
-                                {fb === 'useful' ? 'Useful recall ✓' : 'Useful recall'}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={
-                                  fb === 'not_relevant' ? 'danger' : 'ghost'
-                                }
-                                disabled={busy || fb !== undefined}
-                                leftIcon={<ThumbsDown className="w-3 h-3" />}
-                                onClick={() =>
-                                  handleCitationFeedback(inc.id, 'not_relevant')
-                                }
-                              >
-                                {fb === 'not_relevant'
-                                  ? 'Not relevant ✓'
-                                  : 'Not relevant'}
-                              </Button>
-                            </div>
+                            {permissions.canDecisionFeedback && (
+                              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={fb === 'useful' ? 'primary' : 'secondary'}
+                                  disabled={busy || fb !== undefined}
+                                  leftIcon={<ThumbsUp className="w-3 h-3" />}
+                                  onClick={() =>
+                                    handleCitationFeedback(inc.id, 'useful')
+                                  }
+                                >
+                                  {fb === 'useful' ? 'Useful recall ✓' : 'Useful recall'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={
+                                    fb === 'not_relevant' ? 'danger' : 'ghost'
+                                  }
+                                  disabled={busy || fb !== undefined}
+                                  leftIcon={<ThumbsDown className="w-3 h-3" />}
+                                  onClick={() =>
+                                    handleCitationFeedback(inc.id, 'not_relevant')
+                                  }
+                                >
+                                  {fb === 'not_relevant'
+                                    ? 'Not relevant ✓'
+                                    : 'Not relevant'}
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -598,11 +608,11 @@ export default function DecisionsPage() {
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'ask'}
+          aria-selected={currentTab === 'ask'}
           onClick={() => setActiveTab('ask')}
           className={clsx(
             'flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors',
-            activeTab === 'ask'
+            currentTab === 'ask'
               ? 'bg-primary text-white shadow-xs'
               : 'text-text-muted hover:text-text hover:bg-surface-muted'
           )}
@@ -611,30 +621,32 @@ export default function DecisionsPage() {
           <span>Ask</span>
         </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'log'}
-          onClick={() => setActiveTab('log')}
-          className={clsx(
-            'flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors',
-            activeTab === 'log'
-              ? 'bg-primary text-white shadow-xs'
-              : 'text-text-muted hover:text-text hover:bg-surface-muted'
-          )}
-        >
-          <MessageSquarePlus className="w-3.5 h-3.5" />
-          <span>Log</span>
-        </button>
+        {permissions.canLogDecision && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={currentTab === 'log'}
+            onClick={() => setActiveTab('log')}
+            className={clsx(
+              'flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors',
+              currentTab === 'log'
+                ? 'bg-primary text-white shadow-xs'
+                : 'text-text-muted hover:text-text hover:bg-surface-muted'
+            )}
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+            <span>Log</span>
+          </button>
+        )}
 
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'memory'}
+          aria-selected={currentTab === 'memory'}
           onClick={() => setActiveTab('memory')}
           className={clsx(
             'flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-btn text-xs font-semibold transition-colors',
-            activeTab === 'memory'
+            currentTab === 'memory'
               ? 'bg-primary text-white shadow-xs'
               : 'text-text-muted hover:text-text hover:bg-surface-muted'
           )}
@@ -645,7 +657,7 @@ export default function DecisionsPage() {
       </div>
 
       {/* ================= VIEW 1: ASK ================= */}
-      {activeTab === 'ask' && (
+      {currentTab === 'ask' && (
         <div className="space-y-6">
           <Card
             className="border-violet-300 bg-violet-50/30 shadow-sm"
@@ -755,7 +767,7 @@ export default function DecisionsPage() {
       )}
 
       {/* ================= VIEW 2: LOG ================= */}
-      {activeTab === 'log' && (
+      {currentTab === 'log' && (
         <Card
           padding="md"
           header={
@@ -910,7 +922,7 @@ export default function DecisionsPage() {
       )}
 
       {/* ================= VIEW 3: MEMORY ================= */}
-      {activeTab === 'memory' && (
+      {currentTab === 'memory' && (
         <div className="space-y-5">
           {/* Search & Filter */}
           <Card padding="sm">
@@ -950,20 +962,7 @@ export default function DecisionsPage() {
               <Skeleton height={180} />
             </div>
           ) : decisionsError ? (
-            <Card padding="md" className="border-red-300 bg-red-50/60">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-red-900">
-                <span>{decisionsError}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                  onClick={loadDecisions}
-                >
-                  Retry
-                </Button>
-              </div>
-            </Card>
+            <BackendErrorBanner message={decisionsError} onRetry={loadDecisions} />
           ) : filteredDecisions.length === 0 ? (
             <EmptyState
               icon={<Scale className="w-8 h-8 text-text-muted" />}

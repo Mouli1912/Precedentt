@@ -28,30 +28,63 @@ import {
 
 let mockDecisionsStore: DecisionRecord[] = [...MOCK_DECISIONS];
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
-export const IS_MOCK_MODE =
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+export const DEFAULT_DEMO_MODE =
   process.env.NEXT_PUBLIC_USE_MOCK !== 'false' || !process.env.NEXT_PUBLIC_API_URL;
+
+let runtimeDemoMode: boolean = DEFAULT_DEMO_MODE;
+
+export function getRuntimeDemoMode(): boolean {
+  return runtimeDemoMode;
+}
+
+export function setRuntimeDemoMode(enabled: boolean): void {
+  runtimeDemoMode = enabled;
+}
+
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const url = `${API_BASE_URL}${path}`;
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    throw new Error(
+      `Backend is unreachable at ${API_BASE_URL}. Start the backend server or turn Demo Mode ON.`
+    );
+  }
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const body = await res.json();
+      if (body && typeof body.detail === 'string') {
+        detail = `: ${body.detail}`;
+      }
+    } catch {
+      // ignore JSON parse failure
+    }
+    throw new Error(`Backend request failed (${res.status}) for ${path}${detail}`);
+  }
+  return res;
+}
 
 const delay = (ms = 600) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function listIncidents(): Promise<Incident[]> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(500);
     return [...MOCK_INCIDENTS];
   }
-  const res = await fetch(`${API_BASE_URL}/v1/incidents`);
-  if (!res.ok) throw new Error('Failed to fetch incidents');
+  const res = await apiFetch('/v1/incidents');
   return res.json();
 }
 
 export async function getIncident(id: string): Promise<Incident | null> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(400);
     const incident = MOCK_INCIDENTS.find((i) => i.id === id);
     return incident || MOCK_INCIDENTS[0];
   }
-  const res = await fetch(`${API_BASE_URL}/v1/incidents/${id}`);
-  if (!res.ok) return null;
+  const res = await apiFetch(`/v1/incidents/${id}`);
   return res.json();
 }
 
@@ -59,7 +92,7 @@ export async function triage(
   id: string,
   memory: 'on' | 'off'
 ): Promise<TriageResult> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(800); // realistic triage reasoning time
     if (memory === 'off') {
       return {
@@ -74,12 +107,11 @@ export async function triage(
       generated_at: new Date().toISOString(),
     };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/incidents/${id}/triage`, {
+  const res = await apiFetch(`/v1/incidents/${id}/triage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ memory: memory === 'on' }),
   });
-  if (!res.ok) throw new Error('Failed to triage incident');
   return res.json();
 }
 
@@ -88,19 +120,18 @@ export async function sendFeedback(
   verdict: 'accept' | 'reject' | 'worked' | 'failed',
   details?: { reason?: string }
 ): Promise<{ success: boolean; message: string }> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(350);
     return {
       success: true,
       message: `Feedback recorded: ${verdict} for suggestion ${suggestionId}`,
     };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/suggestions/${suggestionId}/feedback`, {
+  const res = await apiFetch(`/v1/suggestions/${suggestionId}/feedback`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ verdict, ...details }),
   });
-  if (!res.ok) throw new Error('Failed to send feedback');
   return res.json();
 }
 
@@ -108,7 +139,7 @@ export async function resolveIncident(
   id: string,
   payload: ResolvePayload
 ): Promise<{ success: boolean; incident: Incident }> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(600);
     const inc = MOCK_INCIDENTS.find((i) => i.id === id) || MOCK_INCIDENTS[0];
     const updated: Incident = {
@@ -140,12 +171,11 @@ export async function resolveIncident(
     }
     return { success: true, incident: updated };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/incidents/${id}/resolve`, {
+  const res = await apiFetch(`/v1/incidents/${id}/resolve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error('Failed to resolve incident');
   return res.json();
 }
 
@@ -153,26 +183,24 @@ export async function correctMemory(
   precedentId: string,
   reason?: string
 ): Promise<{ success: boolean }> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(400);
     return { success: true };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/precedents/${precedentId}/correct`, {
+  const res = await apiFetch(`/v1/precedents/${precedentId}/correct`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason }),
   });
-  if (!res.ok) throw new Error('Failed to submit correction');
   return res.json();
 }
 
 export async function listDeploys(): Promise<DeployItem[]> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(500);
     return [...MOCK_DEPLOYS];
   }
-  const res = await fetch(`${API_BASE_URL}/v1/deploys`);
-  if (!res.ok) throw new Error('Failed to fetch deploys');
+  const res = await apiFetch('/v1/deploys');
   return res.json();
 }
 
@@ -181,7 +209,7 @@ export async function simulateDeploy(payload: {
   files: string[];
   config_keys: string[];
 }): Promise<DeployItem> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(700);
     const hasDb = payload.config_keys.some((k) => k.includes('db') || k.includes('pool')) ||
       payload.files.some((f) => f.includes('db') || f.includes('database'));
@@ -207,37 +235,34 @@ export async function simulateDeploy(payload: {
         : undefined,
     };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/deploys/simulate`, {
+  const res = await apiFetch('/v1/deploys/simulate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error('Failed to simulate deploy');
   return res.json();
 }
 
 export async function getWeeklyBrief(): Promise<WeeklyBrief> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(500);
     return MOCK_WEEKLY_BRIEF;
   }
-  const res = await fetch(`${API_BASE_URL}/v1/insights/brief`);
-  if (!res.ok) throw new Error('Failed to fetch weekly brief');
+  const res = await apiFetch('/v1/insights/brief');
   return res.json();
 }
 
 export async function getReplay(): Promise<ReplayPoint[]> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(600);
     return MOCK_REPLAY_POINTS;
   }
-  const res = await fetch(`${API_BASE_URL}/v1/replay`);
-  if (!res.ok) throw new Error('Failed to fetch replay data');
+  const res = await apiFetch('/v1/replay');
   return res.json();
 }
 
 export async function askReflect(question: string): Promise<AskReflectResponse> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(900);
     const q = question.toLowerCase();
     if (q.includes('pool') || q.includes('db') || q.includes('database') || q.includes('postgres')) {
@@ -251,39 +276,36 @@ export async function askReflect(question: string): Promise<AskReflectResponse> 
       question,
     };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/reflect`, {
+  const res = await apiFetch('/v1/reflect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
   });
-  if (!res.ok) throw new Error('Failed to query reflect agent');
   return res.json();
 }
 
 export async function fireDemoAlert(): Promise<{ success: boolean; incident_id: string }> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(500);
     return { success: true, incident_id: 'INC-031' };
   }
-  const res = await fetch(`${API_BASE_URL}/v1/alerts/demo`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to trigger demo alert');
+  const res = await apiFetch('/v1/alerts/demo', { method: 'POST' });
   return res.json();
 }
 
 export async function listDecisions(): Promise<DecisionRecord[]> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(450);
     return [...mockDecisionsStore];
   }
-  const res = await fetch(`${API_BASE_URL}/decisions`);
-  if (!res.ok) throw new Error('Failed to fetch decisions');
+  const res = await apiFetch('/decisions');
   return res.json();
 }
 
 export async function createDecision(
   payload: DecisionCreatePayload
 ): Promise<DecisionRecord> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(500);
     const record: DecisionRecord = {
       id: `DEC-${Math.floor(Math.random() * 800 + 100)}`,
@@ -302,7 +324,7 @@ export async function createDecision(
     mockDecisionsStore = [record, ...mockDecisionsStore];
     return record;
   }
-  const res = await fetch(`${API_BASE_URL}/decisions`, {
+  const res = await apiFetch('/decisions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -314,23 +336,21 @@ export async function createDecision(
       service: payload.service,
     }),
   });
-  if (!res.ok) throw new Error('Failed to create decision');
   return res.json();
 }
 
 export async function evaluateProposal(
   payload: ProposalCheckRequest
 ): Promise<ProposalEvaluation> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(650);
     return evaluateMockProposal(payload.proposal, payload.service, mockDecisionsStore);
   }
-  const res = await fetch(`${API_BASE_URL}/decisions/ask`, {
+  const res = await apiFetch('/decisions/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question: payload.proposal, service: payload.service }),
   });
-  if (!res.ok) throw new Error('Failed to evaluate proposal');
   return res.json();
 }
 
@@ -338,11 +358,11 @@ export async function askDecision(
   question: string,
   options: { memory: boolean; service?: string }
 ): Promise<DecisionAskResult> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(options.memory ? 650 : 450);
     return askMockDecision(question, options.memory, mockDecisionsStore);
   }
-  const res = await fetch(`${API_BASE_URL}/decisions/ask`, {
+  const res = await apiFetch('/decisions/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -351,7 +371,6 @@ export async function askDecision(
       memory: options.memory,
     }),
   });
-  if (!res.ok) throw new Error('Failed to ask decision memory');
   const data = await res.json();
   return {
     ...data,
@@ -362,16 +381,15 @@ export async function askDecision(
 export async function sendDecisionFeedback(
   payload: DecisionFeedbackPayload
 ): Promise<{ success: boolean }> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(300);
     return { success: true };
   }
-  const res = await fetch(`${API_BASE_URL}/decisions/feedback`, {
+  const res = await apiFetch('/decisions/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error('Failed to retain decision feedback');
   return res.json();
 }
 
@@ -379,7 +397,7 @@ export async function recallDecisionsForIncident(
   description: string,
   service?: string
 ): Promise<DecisionRecord[]> {
-  if (IS_MOCK_MODE) {
+  if (runtimeDemoMode) {
     await delay(250);
     const q = description.toLowerCase();
     const keywords = q
@@ -404,8 +422,7 @@ export async function recallDecisionsForIncident(
   }
 
   const params = service ? `?service=${encodeURIComponent(service)}` : '';
-  const res = await fetch(`${API_BASE_URL}/decisions${params}`);
-  if (!res.ok) return [];
+  const res = await apiFetch(`/decisions${params}`);
   const list: DecisionRecord[] = await res.json();
   return list.slice(0, 3);
 }
