@@ -8,41 +8,41 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        bg: '#F8FAFC',
-        surface: '#FFFFFF',
-        'surface-muted': '#F1F5F9',
-        border: '#E2E8F0',
-        'border-strong': '#CBD5E1',
-        text: '#0F172A',
-        'text-muted': '#64748B',
-        'text-faint': '#94A3B8',
+        bg: 'var(--bg)',
+        surface: 'var(--surface)',
+        'surface-muted': 'var(--surface-muted)',
+        border: 'var(--border)',
+        'border-strong': 'var(--border-strong)',
+        text: 'var(--text)',
+        'text-muted': 'var(--text-muted)',
+        'text-faint': 'var(--text-faint)',
         primary: {
-          DEFAULT: '#4F46E5',
-          soft: '#EEF2FF',
+          DEFAULT: 'var(--primary)',
+          soft: 'var(--primary-soft)',
         },
         memory: {
-          DEFAULT: '#7C3AED',
-          soft: '#F5F3FF',
+          DEFAULT: 'var(--memory)',
+          soft: 'var(--memory-soft)',
         },
         success: {
-          DEFAULT: '#16A34A',
-          soft: '#F0FDF4',
+          DEFAULT: 'var(--success)',
+          soft: 'var(--success-soft)',
         },
         warning: {
-          DEFAULT: '#D97706',
-          soft: '#FFFBEB',
+          DEFAULT: 'var(--warning)',
+          soft: 'var(--warning-soft)',
         },
         danger: {
-          DEFAULT: '#DC2626',
-          soft: '#FEF2F2',
+          DEFAULT: 'var(--danger)',
+          soft: 'var(--danger-soft)',
         },
         info: {
-          DEFAULT: '#0284C7',
-          soft: '#F0F9FF',
+          DEFAULT: 'var(--info)',
+          soft: 'var(--info-soft)',
         },
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'monospace'],
       },
       boxShadow: {

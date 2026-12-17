@@ -89,14 +89,18 @@ class DecisionRetainRequest(BaseModel):
     """Request payload for POST /decisions."""
 
     title: str
+    decision: str = ""
     context: str = ""
     options_rejected: List[str] = Field(default_factory=list)
     reason: str
-    outcome: Literal["worked", "failed", "unknown"] = "unknown"
+    outcome: Literal["worked", "failed", "mixed", "pending", "unknown"] = "unknown"
     note: str = ""
     date: Optional[str] = None
     service: Optional[str] = None
     source_incident_id: Optional[str] = None
+    source: Literal["manual", "incident_resolution", "postmortem", "architecture"] = "manual"
+    tags: List[str] = Field(default_factory=list)
+    decided_by: str = "sre-team"
 
 
 class DecisionEntry(BaseModel):
@@ -104,15 +108,18 @@ class DecisionEntry(BaseModel):
 
     id: str
     title: str
+    decision: str = ""
     context: str = ""
     options_rejected: List[str] = Field(default_factory=list)
     reason: str
-    outcome: Literal["worked", "failed", "unknown"] = "unknown"
+    outcome: Literal["worked", "failed", "mixed", "pending", "unknown"] = "unknown"
     note: str = ""
     date: str
     tags: List[str] = Field(default_factory=list)
     service: Optional[str] = None
+    source: Literal["manual", "incident_resolution", "postmortem", "architecture"] = "manual"
     source_incident_id: Optional[str] = None
+    decided_by: str = "sre-team"
 
 
 class DecisionAskRequest(BaseModel):
@@ -123,6 +130,16 @@ class DecisionAskRequest(BaseModel):
     memory: bool = True
 
 
+class DecisionAskCitation(BaseModel):
+    """A recalled decision or incident with evidence for a proposal verdict."""
+
+    id: str
+    kind: Literal["decision", "incident"]
+    title: str
+    reason: str
+    outcome: Optional[str] = None
+
+
 class DecisionAskResponse(BaseModel):
     """Structured LLM verdict returned by POST /decisions/ask."""
 
@@ -130,6 +147,7 @@ class DecisionAskResponse(BaseModel):
     headline: str
     why: str
     cited: List[str] = Field(default_factory=list)
+    cited_details: List[DecisionAskCitation] = Field(default_factory=list)
 
 
 class DecisionFeedbackRequest(BaseModel):

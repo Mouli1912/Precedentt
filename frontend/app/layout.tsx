@@ -15,13 +15,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full antialiased font-sans">
-      <body className="min-h-full flex flex-col bg-bg text-text font-sans selection:bg-primary-soft selection:text-primary">
+    <html lang="en" className="min-h-full antialiased font-sans">
+      <body className="min-h-screen bg-bg text-text font-sans selection:bg-primary-soft selection:text-primary">
         <ToastProvider>
-          <Navigation />
-          <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-6">
-            {children}
-          </main>
+          <Navigation>{children}</Navigation>
         </ToastProvider>
       </body>
     </html>

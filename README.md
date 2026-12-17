@@ -18,7 +18,7 @@ flowchart LR
     INC["Incident capture / triage<br/>planned integration"] -. retain + recall .-> GW
 ```
 
-The `HindsightGateway` is the backend's single client boundary for Hindsight. The decision API uses it today. Incident capture, resolution, and triage are represented in the product/demo, but the corresponding backend routes are not implemented yet; the dotted path is the intended integration, not a live endpoint.
+The `HindsightGateway` is the backend's single client boundary for Hindsight. Decision Memory uses it for retain, recall, and reflect. The incident view recalls decisions for triage, and a successful incident resolution is also retained as a decision by the frontend. The FastAPI app in this checkout does not implement the incident GET/triage/resolve routes themselves; those screens use fixtures by default.
 
 ## Exactly how Hindsight is used
 
@@ -26,10 +26,11 @@ Precedent configures one bank, `HINDSIGHT_BANK_ID` (default: `precedent-team-mem
 
 ### Retain
 
-- `POST /decisions` formats a decision into a narrative containing its title, context, rejected options, rationale, outcome, service, and optional source incident. It retains that narrative in the configured bank.
-- Decision tags currently written by that endpoint are `decision` and `outcome:<outcome>`; it adds `service:<service>` when a service is supplied and `incident` when the decision references a source incident.
+- `POST /decisions` formats a decision into a narrative containing its title, decision, context, rejected options, rationale, outcome, service, and optional source incident. It retains that narrative in the configured bank.
+- Decision tags include `decision`, `outcome:<outcome>`, and `source:<source>`; `service:<service>` is added when a service is supplied. An incident-derived decision also gets `incident` and `incident:<id>`, so a single resolution memory can be recalled as both a decision and incident context.
 - `POST /decisions/feedback` retains decision-recall feedback in the same bank with `decision`, `feedback`, and `verdict:<useful|not_relevant>` tags.
-- Incident narratives belong in this same bank and should carry the `incident` tag (plus service and diagnostic tags) so they can be recalled alongside decisions. Incident retention is not wired to a backend endpoint yet.
+- `GET /decisions` recalls decision-tagged entries for the Memory view. `GET /decisions/recall?query=...&service=...` recalls decisions relevant to incident triage.
+- Standalone incident narratives belong in this same bank with the `incident` tag. The current FastAPI app does not expose a standalone incident-retain endpoint.
 
 ### Recall
 
@@ -38,7 +39,7 @@ Precedent configures one bank, `HINDSIGHT_BANK_ID` (default: `precedent-team-mem
 1. `tags=["decision"]`, `tags_match="any"` for earlier choices and outcomes.
 2. `tags=["incident"]`, `tags_match="any"` for incident narratives.
 
-Up to eight results from each category are passed with the proposal to the decision-verdict LLM. The response is `repeat`, `caution`, or `clear`, with a short explanation and cited memory IDs. Setting `memory` to `false` skips both recalls. The frontend's default demonstration uses local fixtures; it does not call Hindsight.
+Up to eight results from each category are passed with the proposal to the decision-verdict LLM. The response is `repeat`, `caution`, or `clear`, with an explanation and cited memory details. Setting `memory` to `false` skips both recalls. The frontend's default demonstration uses local fixtures; it does not call Hindsight.
 
 ### Reflect
 

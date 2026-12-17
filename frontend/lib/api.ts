@@ -27,12 +27,89 @@ import {
 } from './mock';
 
 let mockDecisionsStore: DecisionRecord[] = [...MOCK_DECISIONS];
+const MOCK_DECISIONS_STORAGE_KEY = 'precedent-decision-memory';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 export const IS_MOCK_MODE =
   process.env.NEXT_PUBLIC_USE_MOCK !== 'false' || !process.env.NEXT_PUBLIC_API_URL;
 
 const delay = (ms = 600) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface DecisionMemoryEntry {
+  id: string;
+  title: string;
+  decision?: string;
+  context: string;
+  options_rejected: string[];
+  reason: string;
+  outcome: 'worked' | 'failed' | 'mixed' | 'pending' | 'unknown';
+  note: string;
+  date: string;
+  tags: string[];
+  service?: string;
+  source?: DecisionRecord['source'];
+  source_incident_id?: string;
+  decided_by?: string;
+}
+
+function mapDecisionEntry(entry: DecisionMemoryEntry): DecisionRecord {
+  return {
+    id: entry.id,
+    title: entry.title,
+    service: entry.service || 'platform',
+    decision: entry.decision || entry.title,
+    context: entry.context,
+    options_rejected: entry.options_rejected || [],
+    reason: entry.reason,
+    outcome: entry.outcome === 'unknown' ? 'pending' : entry.outcome,
+    outcome_summary: entry.note,
+    source: entry.source || 'manual',
+    source_incident_id: entry.source_incident_id,
+    tags: entry.tags || [],
+    decided_at: entry.date,
+    decided_by: entry.decided_by || 'sre-team',
+  };
+}
+
+function isDecisionRecord(value: unknown): value is DecisionRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  return (
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'title' in value &&
+    typeof value.title === 'string' &&
+    'decision' in value &&
+    typeof value.decision === 'string' &&
+    'reason' in value &&
+    typeof value.reason === 'string'
+  );
+}
+
+function readMockDecisions(): DecisionRecord[] {
+  if (typeof window === 'undefined') return mockDecisionsStore;
+  const saved = window.localStorage.getItem(MOCK_DECISIONS_STORAGE_KEY);
+  if (!saved) return mockDecisionsStore;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (!Array.isArray(parsed) || !parsed.every(isDecisionRecord)) {
+      throw new Error('Stored decision memory has an invalid shape.');
+    }
+    mockDecisionsStore = parsed;
+    return mockDecisionsStore;
+  } catch (error) {
+    console.error('Failed to load saved decision memory', error);
+    return mockDecisionsStore;
+  }
+}
+
+function saveMockDecisions(): void {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(
+      MOCK_DECISIONS_STORAGE_KEY,
+      JSON.stringify(mockDecisionsStore)
+    );
+  }
+}
 
 export async function listIncidents(): Promise<Incident[]> {
   if (IS_MOCK_MODE) {
@@ -107,9 +184,15 @@ export async function sendFeedback(
 export async function resolveIncident(
   id: string,
   payload: ResolvePayload
-): Promise<{ success: boolean; incident: Incident }> {
+): Promise<{
+  success: boolean;
+  incident: Incident;
+  decision_memory_saved?: boolean;
+  decision_memory_error?: string;
+}> {
   if (IS_MOCK_MODE) {
     await delay(600);
+    readMockDecisions();
     const inc = MOCK_INCIDENTS.find((i) => i.id === id) || MOCK_INCIDENTS[0];
     const updated: Incident = {
       ...inc,
@@ -124,6 +207,8 @@ export async function resolveIncident(
         title: `Resolution for ${inc.id}: ${inc.title}`,
         service: inc.service,
         decision: payload.fix,
+        context: `Root cause: ${payload.root_cause}`,
+        options_rejected: payload.failed_steps,
         reason: payload.decision_note || payload.root_cause,
         outcome: 'worked',
         outcome_summary:
@@ -132,13 +217,18 @@ export async function resolveIncident(
             : `Resolved in ${payload.time_to_resolve_minutes || 18}m.`,
         source: 'incident_resolution',
         source_incident_id: inc.id,
-        tags: ['decision', 'incident', inc.service],
+        tags: ['decision', 'incident', `service:${inc.service}`, `incident:${inc.id}`],
         decided_at: new Date().toISOString(),
         decided_by: '@alex.chen',
       };
       mockDecisionsStore = [newDecision, ...mockDecisionsStore];
+      saveMockDecisions();
     }
-    return { success: true, incident: updated };
+    return {
+      success: true,
+      incident: updated,
+      decision_memory_saved: payload.record_as_decision !== false,
+    };
   }
   const res = await fetch(`${API_BASE_URL}/v1/incidents/${id}/resolve`, {
     method: 'POST',
@@ -146,7 +236,40 @@ export async function resolveIncident(
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Failed to resolve incident');
-  return res.json();
+  const result: {
+    success: boolean;
+    incident: Incident;
+    decision_memory_saved?: boolean;
+  } = await res.json();
+  if (payload.record_as_decision === false || result.decision_memory_saved) {
+    return result;
+  }
+
+  try {
+    await createDecision({
+      title: `Resolution for ${id}: ${result.incident.title}`,
+      service: result.incident.service,
+      decision: payload.fix,
+      context: `Incident ${id}; root cause: ${payload.root_cause}`,
+      options_rejected: payload.failed_steps,
+      reason: payload.decision_note || payload.root_cause,
+      outcome: 'worked',
+      outcome_summary: payload.failed_steps.length
+        ? `Resolved in ${payload.time_to_resolve_minutes || 18}m. Avoided: ${payload.failed_steps.join('; ')}`
+        : `Resolved in ${payload.time_to_resolve_minutes || 18}m.`,
+      source: 'incident_resolution',
+      source_incident_id: id,
+      tags: ['decision', 'incident', `service:${result.incident.service}`],
+    });
+    return { ...result, decision_memory_saved: true };
+  } catch (error) {
+    return {
+      ...result,
+      decision_memory_saved: false,
+      decision_memory_error:
+        error instanceof Error ? error.message : 'Failed to retain decision memory.',
+    };
+  }
 }
 
 export async function correctMemory(
@@ -273,11 +396,12 @@ export async function fireDemoAlert(): Promise<{ success: boolean; incident_id: 
 export async function listDecisions(): Promise<DecisionRecord[]> {
   if (IS_MOCK_MODE) {
     await delay(450);
-    return [...mockDecisionsStore];
+    return [...readMockDecisions()];
   }
   const res = await fetch(`${API_BASE_URL}/decisions`);
   if (!res.ok) throw new Error('Failed to fetch decisions');
-  return res.json();
+  const entries: DecisionMemoryEntry[] = await res.json();
+  return entries.map(mapDecisionEntry);
 }
 
 export async function createDecision(
@@ -285,21 +409,27 @@ export async function createDecision(
 ): Promise<DecisionRecord> {
   if (IS_MOCK_MODE) {
     await delay(500);
+    readMockDecisions();
     const record: DecisionRecord = {
       id: `DEC-${Math.floor(Math.random() * 800 + 100)}`,
       title: payload.title,
       service: payload.service,
       decision: payload.decision,
+      context: payload.context,
+      options_rejected: payload.options_rejected || [],
       reason: payload.reason,
       outcome: payload.outcome,
-      outcome_summary: payload.outcome_summary || 'Recorded in team decision memory.',
+      outcome_summary: payload.outcome_summary,
       source: payload.source || 'manual',
       source_incident_id: payload.source_incident_id,
       tags: payload.tags && payload.tags.length > 0 ? payload.tags : ['decision', payload.service],
-      decided_at: new Date().toISOString(),
+      decided_at: payload.date
+        ? `${payload.date}T12:00:00Z`
+        : new Date().toISOString(),
       decided_by: payload.decided_by || '@alex.chen',
     };
     mockDecisionsStore = [record, ...mockDecisionsStore];
+    saveMockDecisions();
     return record;
   }
   const res = await fetch(`${API_BASE_URL}/decisions`, {
@@ -307,15 +437,23 @@ export async function createDecision(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       title: payload.title,
-      context: payload.decision,
+      decision: payload.decision,
+      context: payload.context || '',
+      options_rejected: payload.options_rejected || [],
       reason: payload.reason,
-      outcome: payload.outcome === 'worked' || payload.outcome === 'failed' ? payload.outcome : 'unknown',
+      outcome: payload.outcome === 'pending' ? 'unknown' : payload.outcome,
       note: payload.outcome_summary,
       service: payload.service,
+      date: payload.date,
+      source: payload.source || 'manual',
+      source_incident_id: payload.source_incident_id,
+      tags: payload.tags || [],
+      decided_by: payload.decided_by || '@alex.chen',
     }),
   });
   if (!res.ok) throw new Error('Failed to create decision');
-  return res.json();
+  const entry: DecisionMemoryEntry = await res.json();
+  return mapDecisionEntry(entry);
 }
 
 export async function evaluateProposal(
@@ -323,7 +461,7 @@ export async function evaluateProposal(
 ): Promise<ProposalEvaluation> {
   if (IS_MOCK_MODE) {
     await delay(650);
-    return evaluateMockProposal(payload.proposal, payload.service, mockDecisionsStore);
+    return evaluateMockProposal(payload.proposal, payload.service, readMockDecisions());
   }
   const res = await fetch(`${API_BASE_URL}/decisions/ask`, {
     method: 'POST',
@@ -340,7 +478,7 @@ export async function askDecision(
 ): Promise<DecisionAskResult> {
   if (IS_MOCK_MODE) {
     await delay(options.memory ? 650 : 450);
-    return askMockDecision(question, options.memory, mockDecisionsStore);
+    return askMockDecision(question, options.memory, readMockDecisions());
   }
   const res = await fetch(`${API_BASE_URL}/decisions/ask`, {
     method: 'POST',
@@ -386,9 +524,16 @@ export async function recallDecisionsForIncident(
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length >= 3);
 
-    const scored = mockDecisionsStore
+    const scored = readMockDecisions()
       .map((dec) => {
-        const hay = `${dec.title} ${dec.decision} ${dec.reason} ${dec.tags.join(' ')}`.toLowerCase();
+        const hay = [
+          dec.title,
+          dec.decision,
+          dec.context || '',
+          dec.reason,
+          ...(dec.options_rejected || []),
+          ...dec.tags,
+        ].join(' ').toLowerCase();
         let score = service && dec.service === service ? 2 : 0;
         for (const kw of keywords) {
           if (hay.includes(kw)) score += 1;
@@ -403,9 +548,10 @@ export async function recallDecisionsForIncident(
     return scored;
   }
 
-  const params = service ? `?service=${encodeURIComponent(service)}` : '';
-  const res = await fetch(`${API_BASE_URL}/decisions${params}`);
-  if (!res.ok) return [];
-  const list: DecisionRecord[] = await res.json();
-  return list.slice(0, 3);
+  const params = new URLSearchParams({ query: description });
+  if (service) params.set('service', service);
+  const res = await fetch(`${API_BASE_URL}/decisions/recall?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to recall decisions for incident');
+  const entries: DecisionMemoryEntry[] = await res.json();
+  return entries.map(mapDecisionEntry).slice(0, 3);
 }

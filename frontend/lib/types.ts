@@ -168,6 +168,8 @@ export interface DecisionRecord {
   title: string;
   service: string;
   decision: string;
+  context?: string;
+  options_rejected?: string[];
   reason: string;
   outcome: DecisionOutcome;
   outcome_summary: string;
@@ -182,9 +184,12 @@ export interface DecisionCreatePayload {
   title: string;
   service: string;
   decision: string;
+  context?: string;
+  options_rejected?: string[];
   reason: string;
   outcome: DecisionOutcome;
   outcome_summary: string;
+  date?: string;
   source?: DecisionSource;
   source_incident_id?: string;
   tags?: string[];
