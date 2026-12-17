@@ -1,7 +1,7 @@
-"""Pydantic models: Hypothesis, Evidence, TriageResult."""
+"""Pydantic models: Hypothesis, Evidence, TriageResult, and Decision Memory schemas."""
 
-from typing import List, Dict, Any
-from pydantic import BaseModel
+from typing import List, Dict, Any, Literal, Optional
+from pydantic import BaseModel, Field
 
 
 class Evidence(BaseModel):
@@ -23,6 +23,131 @@ class Hypothesis(BaseModel):
     recommended_actions: List[str]
 
 
+class DecisionRecord(BaseModel):
+    """Recorded technical or incident-derived decision with rationale and outcome."""
+
+    id: str
+    title: str
+    service: str
+    decision: str
+    reason: str
+    outcome: Literal["worked", "failed", "mixed", "pending"]
+    outcome_summary: str
+    source: Literal["manual", "incident_resolution", "postmortem", "architecture"]
+    source_incident_id: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
+    decided_at: str
+    decided_by: str
+
+
+class DecisionCreate(BaseModel):
+    """Request payload for creating a new decision memory."""
+
+    title: str
+    service: str
+    decision: str
+    reason: str
+    outcome: Literal["worked", "failed", "mixed", "pending"] = "pending"
+    outcome_summary: str = ""
+    source: Literal["manual", "incident_resolution", "postmortem", "architecture"] = "manual"
+    source_incident_id: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
+    decided_by: str = "sre-team"
+
+
+class ProposalCheckRequest(BaseModel):
+    """Request payload for evaluating a proposed fix or architectural change."""
+
+    proposal: str
+    service: str
+    context: Optional[str] = None
+
+
+class ProposalCitation(BaseModel):
+    """Citation to either a past decision or a past incident."""
+
+    id: str
+    kind: Literal["decision", "incident"]
+    title: str
+    service: str
+    outcome: str
+    why: str
+
+
+class ProposalEvaluation(BaseModel):
+    """Result of evaluating a proposal against past decisions and incidents."""
+
+    verdict: Literal["tried_before", "proceed_with_care", "new_ground"]
+    summary: str
+    warnings: List[str] = Field(default_factory=list)
+    cited_decisions: List[DecisionRecord] = Field(default_factory=list)
+    cited_incidents: List[ProposalCitation] = Field(default_factory=list)
+    recommendation: str
+
+
+class DecisionRetainRequest(BaseModel):
+    """Request payload for POST /decisions."""
+
+    title: str
+    context: str = ""
+    options_rejected: List[str] = Field(default_factory=list)
+    reason: str
+    outcome: Literal["worked", "failed", "unknown"] = "unknown"
+    note: str = ""
+    date: Optional[str] = None
+    service: Optional[str] = None
+    source_incident_id: Optional[str] = None
+
+
+class DecisionEntry(BaseModel):
+    """Stored decision item returned by POST/GET /decisions."""
+
+    id: str
+    title: str
+    context: str = ""
+    options_rejected: List[str] = Field(default_factory=list)
+    reason: str
+    outcome: Literal["worked", "failed", "unknown"] = "unknown"
+    note: str = ""
+    date: str
+    tags: List[str] = Field(default_factory=list)
+    service: Optional[str] = None
+    source_incident_id: Optional[str] = None
+
+
+class DecisionAskRequest(BaseModel):
+    """Request payload for POST /decisions/ask."""
+
+    question: str
+    service: Optional[str] = None
+    memory: bool = True
+
+
+class DecisionAskResponse(BaseModel):
+    """Structured LLM verdict returned by POST /decisions/ask."""
+
+    verdict: Literal["repeat", "caution", "clear"]
+    headline: str
+    why: str
+    cited: List[str] = Field(default_factory=list)
+
+
+class DecisionFeedbackRequest(BaseModel):
+    """Request payload for POST /decisions/feedback."""
+
+    decision_id: Optional[str] = None
+    query: str
+    verdict: Literal["useful", "not_relevant"]
+    note: str = ""
+
+
+class DecisionInsightsResponse(BaseModel):
+    """Response payload for GET /decisions/insights."""
+
+    bank_id: str
+    insights: str
+
+
 class TriageResult(BaseModel):
     """Complete triage result model."""
 
@@ -30,3 +155,4 @@ class TriageResult(BaseModel):
     hypotheses: List[Hypothesis]
     avoid_list: List[str]
     memories_used: List[Dict[str, Any]]
+    related_decisions: List[DecisionRecord] = Field(default_factory=list)

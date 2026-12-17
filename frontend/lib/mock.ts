@@ -8,6 +8,11 @@ import {
   ReplayPoint,
   WeeklyBrief,
   AskReflectResponse,
+  DecisionRecord,
+  ProposalEvaluation,
+  ProposalCitation,
+  DecisionAskResult,
+  AskCitedMemory,
 } from './types';
 
 export const MOCK_INCIDENTS: Incident[] = [
@@ -212,6 +217,36 @@ export const MOCK_TRIAGE_MEMORY_ON: TriageResult = {
     },
   ],
   precedents: MOCK_PRECEDENTS.slice(0, 2),
+  related_decisions: [
+    {
+      id: 'DEC-014',
+      title: 'Ban blind pod restarts during checkout DB pool saturation',
+      service: 'checkout',
+      decision: 'Require pool max >= 50 or PgBouncer check before restarting checkout-api pods',
+      reason: 'Last time we restarted checkout pods and flushed cache during INC-001/INC-014, warming pods created a thundering herd that worsened RDS CPU.',
+      outcome: 'worked',
+      outcome_summary: 'Eliminated repeat 504 waves on subsequent pool alerts.',
+      source: 'incident_resolution',
+      source_incident_id: 'INC-014',
+      tags: ['decision', 'incident', 'checkout', 'db-pool', 'rollback-policy'],
+      decided_at: '2026-09-17T15:10:00Z',
+      decided_by: '@alex.chen',
+    },
+    {
+      id: 'DEC-009',
+      title: 'Route checkout autoscaling through PgBouncer transaction pooling',
+      service: 'checkout',
+      decision: 'Use PgBouncer transaction pooling instead of increasing RDS max_connections directly',
+      reason: 'Raising RDS max_connections beyond 500 caused memory pressure and context-switching overhead under 3.5x promo bursts.',
+      outcome: 'worked',
+      outcome_summary: 'Kept active backend connections flat at 50 across 12 autoscaled pods.',
+      source: 'architecture',
+      source_incident_id: 'INC-001',
+      tags: ['decision', 'checkout', 'pgbouncer', 'scaling'],
+      decided_at: '2026-08-06T10:00:00Z',
+      decided_by: '@priya.nair',
+    },
+  ],
 };
 
 export const MOCK_TRIAGE_MEMORY_OFF: TriageResult = {
@@ -238,6 +273,7 @@ export const MOCK_TRIAGE_MEMORY_OFF: TriageResult = {
     },
   ],
   precedents: [],
+  related_decisions: [],
 };
 
 export const MOCK_TIMELINE: TimelineEvent[] = [
@@ -489,3 +525,245 @@ export const MOCK_REFLECT_ANSWERS: Record<string, AskReflectResponse> = {
     grounded: true,
   },
 };
+
+export const MOCK_DECISIONS: DecisionRecord[] = [
+  {
+    id: 'DEC-014',
+    title: 'Ban blind pod restarts during checkout DB pool saturation',
+    service: 'checkout',
+    decision: 'Require pool max >= 50 or PgBouncer check before restarting checkout-api pods',
+    reason: 'Restarting checkout pods without raising pool caps caused immediate reconnection storms and amplified 504s in INC-001 and INC-014.',
+    outcome: 'worked',
+    outcome_summary: 'Reduced mean time to mitigate pool saturation alerts by 62%.',
+    source: 'incident_resolution',
+    source_incident_id: 'INC-014',
+    tags: ['decision', 'incident', 'checkout', 'db-pool'],
+    decided_at: '2026-09-17T15:10:00Z',
+    decided_by: '@alex.chen',
+  },
+  {
+    id: 'DEC-012',
+    title: 'Reject disabling Redis Redlock validation for batch settlements',
+    service: 'payments',
+    decision: 'Keep Redlock distributed lock enabled and increase lease TTL to 15s with 50-item batch slices',
+    reason: 'Disabling lock validation during INC-019 caused duplicate settlement charges and required manual ledger reconciliation.',
+    outcome: 'failed',
+    outcome_summary: 'Bypassing lock validation failed catastrophically; 15s lease + chunking succeeded.',
+    source: 'postmortem',
+    source_incident_id: 'INC-019',
+    tags: ['decision', 'incident', 'payments', 'redis', 'redlock'],
+    decided_at: '2026-09-28T17:15:00Z',
+    decided_by: '@maya.patel',
+  },
+  {
+    id: 'DEC-009',
+    title: 'Route checkout autoscaling through PgBouncer transaction pooling',
+    service: 'checkout',
+    decision: 'Use PgBouncer transaction pooling instead of raising RDS max_connections above 500',
+    reason: 'Direct connection scaling exhausted Postgres memory and caused context-switch thrashing during promo traffic.',
+    outcome: 'worked',
+    outcome_summary: 'Stable at 3.5x traffic with 50 server connections across 12 pods.',
+    source: 'architecture',
+    source_incident_id: 'INC-001',
+    tags: ['decision', 'checkout', 'pgbouncer', 'postgres'],
+    decided_at: '2026-08-06T10:00:00Z',
+    decided_by: '@priya.nair',
+  },
+  {
+    id: 'DEC-007',
+    title: 'Migrate search EBS volumes from gp2 to gp3 (6000 IOPS)',
+    service: 'search',
+    decision: 'Provision gp3 volumes with 6000 baseline IOPS instead of adding more Elasticsearch data nodes',
+    reason: 'Adding nodes did not relieve segment-merge I/O throttling on gp2 burst credits during INC-008.',
+    outcome: 'worked',
+    outcome_summary: 'Eliminated replica sync lag spikes while cutting search storage cost by 18%.',
+    source: 'incident_resolution',
+    source_incident_id: 'INC-008',
+    tags: ['decision', 'incident', 'search', 'ebs', 'elasticsearch'],
+    decided_at: '2026-09-10T12:00:00Z',
+    decided_by: '@alex.chen',
+  },
+  {
+    id: 'DEC-004',
+    title: 'Roll back SmartyStreets synchronous validation on checkout path',
+    service: 'checkout',
+    decision: 'Fallback to cached postcode validation when upstream returns HTTP 429',
+    reason: 'Synchronous retries against SmartyStreets amplified rate-limit outages into full checkout failures.',
+    outcome: 'mixed',
+    outcome_summary: 'Stopped checkout outages, though 2% of rural addresses defer validation asynchronously.',
+    source: 'manual',
+    source_incident_id: 'INC-022',
+    tags: ['decision', 'checkout', 'vendor', 'rate-limit', 'rollback'],
+    decided_at: '2026-09-28T23:05:00Z',
+    decided_by: '@jordan.lee',
+  },
+];
+
+export function evaluateMockProposal(
+  proposal: string,
+  service: string,
+  decisions: DecisionRecord[] = MOCK_DECISIONS
+): ProposalEvaluation {
+  const q = proposal.toLowerCase();
+  const svc = service.toLowerCase();
+
+  const matchingDecisions = decisions.filter((d) => {
+    const text = `${d.title} ${d.decision} ${d.reason} ${d.tags.join(' ')}`.toLowerCase();
+    const serviceMatch = svc === 'all' || d.service.toLowerCase() === svc;
+    const keywordMatch =
+      (q.includes('restart') && text.includes('restart')) ||
+      (q.includes('pool') && text.includes('pool')) ||
+      (q.includes('pgbouncer') && text.includes('pgbouncer')) ||
+      (q.includes('rds') && text.includes('rds')) ||
+      (q.includes('lock') && text.includes('lock')) ||
+      (q.includes('redlock') && text.includes('redlock')) ||
+      (q.includes('redis') && text.includes('redis')) ||
+      (q.includes('cache') && (text.includes('redis') || text.includes('cache'))) ||
+      (q.includes('ebs') && text.includes('ebs')) ||
+      (q.includes('gp2') && text.includes('gp2')) ||
+      (q.includes('node') && text.includes('node')) ||
+      (q.includes('vendor') && text.includes('vendor')) ||
+      (q.includes('retry') && text.includes('retr'));
+    return serviceMatch && keywordMatch;
+  });
+
+  const matchingIncidents: ProposalCitation[] = MOCK_INCIDENTS.filter((inc) => {
+    const text = `${inc.title} ${inc.signature} ${inc.root_cause || ''} ${inc.fix || ''}`.toLowerCase();
+    const serviceMatch = svc === 'all' || inc.service.toLowerCase() === svc;
+    const keywordMatch =
+      (q.includes('restart') && (text.includes('pool') || text.includes('connection'))) ||
+      (q.includes('pool') && text.includes('pool')) ||
+      (q.includes('rds') && text.includes('connection')) ||
+      (q.includes('lock') && text.includes('lock')) ||
+      (q.includes('redis') && text.includes('redis')) ||
+      (q.includes('cache') && text.includes('redis')) ||
+      (q.includes('search') && inc.service === 'search') ||
+      (q.includes('retry') && text.includes('retr'));
+    return serviceMatch && keywordMatch;
+  })
+    .slice(0, 3)
+    .map((inc) => ({
+      id: inc.id,
+      kind: 'incident',
+      title: inc.title,
+      service: inc.service,
+      outcome: inc.status,
+      why: inc.root_cause || inc.signature,
+    }));
+
+  // 1. Tried before (known failed or explicitly banned pattern)
+  if (
+    q.includes('restart') ||
+    q.includes('disable lock') ||
+    q.includes('disabling lock') ||
+    q.includes('max_connections') ||
+    matchingDecisions.some((d) => d.outcome === 'failed')
+  ) {
+    return {
+      verdict: 'tried_before',
+      summary:
+        'This approach was tried before and caused regressions or failed to resolve the underlying bottleneck.',
+      warnings: [
+        ...matchingDecisions.map(
+          (d) => `${d.id}: ${d.title} — ${d.reason}`
+        ),
+        ...matchingIncidents.map(
+          (i) => `${i.id}: ${i.title} (${i.why})`
+        ),
+      ],
+      cited_decisions: matchingDecisions.length > 0 ? matchingDecisions : decisions.slice(0, 1),
+      cited_incidents: matchingIncidents,
+      recommendation:
+        'Do not repeat this directly. Follow the verified precedent (e.g., tune pool/lease limits or use PgBouncer/chunking) before rolling out.',
+    };
+  }
+
+  // 2. Proceed with care (touches known sensitive area or mixed outcome)
+  if (matchingDecisions.length > 0 || matchingIncidents.length > 0) {
+    return {
+      verdict: 'proceed_with_care',
+      summary:
+        'Related precedents and past decisions exist for this service. Review prior trade-offs before shipping.',
+      warnings: [
+        ...matchingDecisions.map((d) => `${d.id}: ${d.outcome_summary}`),
+        ...matchingIncidents.map((i) => `${i.id}: ${i.title}`),
+      ],
+      cited_decisions: matchingDecisions,
+      cited_incidents: matchingIncidents,
+      recommendation:
+        'Canary behind a feature flag and monitor the metrics cited in the linked incidents and decisions.',
+    };
+  }
+
+  // 3. New ground
+  return {
+    verdict: 'new_ground',
+    summary:
+      'No conflicting past decisions or incidents were found in team memory for this proposal.',
+    warnings: [],
+    cited_decisions: [],
+    cited_incidents: [],
+    recommendation:
+      'New ground — document the rationale and expected metrics here once implemented so future teams have precedent.',
+  };
+}
+
+export function askMockDecision(
+  question: string,
+  memoryEnabled: boolean,
+  decisions: DecisionRecord[] = MOCK_DECISIONS
+): DecisionAskResult {
+  if (!memoryEnabled) {
+    return {
+      verdict: 'clear',
+      headline: 'Standard operational approach — no conflicts flagged',
+      why: 'Evaluated from general engineering knowledge only (Memory OFF). Without historical team decisions or incident postmortems, this appears to be a routine change.',
+      cited: [],
+      cited_details: [],
+      memory_used: false,
+    };
+  }
+
+  const evalRes = evaluateMockProposal(question, 'all', decisions);
+  const verdictMap: Record<ProposalEvaluation['verdict'], DecisionAskResult['verdict']> = {
+    tried_before: 'repeat',
+    proceed_with_care: 'caution',
+    new_ground: 'clear',
+  };
+
+  const citedDetails: AskCitedMemory[] = [
+    ...evalRes.cited_decisions.map((d) => ({
+      id: d.id,
+      kind: 'decision' as const,
+      title: d.title,
+      reason: d.reason,
+      outcome: d.outcome,
+    })),
+    ...evalRes.cited_incidents.map((i) => ({
+      id: i.id,
+      kind: 'incident' as const,
+      title: i.title,
+      reason: i.why,
+      outcome: i.outcome,
+    })),
+  ];
+
+  const headlineMap: Record<DecisionAskResult['verdict'], string> = {
+    repeat: 'Tried before — caused outage or rollback',
+    caution: 'Proceed with care — related precedent found',
+    clear: 'New ground — no conflicting decisions or incidents',
+  };
+
+  const verdict = verdictMap[evalRes.verdict];
+  return {
+    verdict,
+    headline: headlineMap[verdict],
+    why:
+      evalRes.warnings.length > 0
+        ? `${evalRes.summary} ${evalRes.warnings[0]}`
+        : evalRes.recommendation,
+    cited: citedDetails.map((c) => c.id),
+    cited_details: citedDetails,
+    memory_used: true,
+  };
+}

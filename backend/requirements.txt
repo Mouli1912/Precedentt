@@ -6,5 +6,6 @@ alembic
 httpx
 redis
 groq
+anthropic
 hindsight-client
 pytest

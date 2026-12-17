@@ -28,6 +28,8 @@ export const ResolveDrawer: React.FC<ResolveDrawerProps> = ({
   const [fix, setFix] = useState(prefilledFix);
   const [failedSteps, setFailedSteps] = useState<string[]>(prefilledFailedSteps);
   const [newFailedStep, setNewFailedStep] = useState('');
+  const [recordAsDecision, setRecordAsDecision] = useState(true);
+  const [decisionNote, setDecisionNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync state if initial props change when opening
@@ -65,6 +67,8 @@ export const ResolveDrawer: React.FC<ResolveDrawerProps> = ({
         fix,
         failed_steps: failedSteps,
         time_to_resolve_minutes: 18,
+        record_as_decision: recordAsDecision,
+        decision_note: decisionNote.trim() || undefined,
       });
       onClose();
     } catch (err) {
@@ -195,6 +199,36 @@ export const ResolveDrawer: React.FC<ResolveDrawerProps> = ({
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+
+            {/* Record as Decision Memory */}
+            <div className="p-3.5 rounded-btn bg-violet-50/50 border border-violet-200 space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  checked={recordAsDecision}
+                  onChange={(e) => setRecordAsDecision(e.target.checked)}
+                  className="mt-0.5 rounded border-violet-300 text-primary focus:ring-primary"
+                />
+                <span>
+                  <span className="font-semibold text-text block">
+                    Also record as a Team Decision memory
+                  </span>
+                  <span className="text-text-muted">
+                    Saves this fix &amp; rationale into Decision Memory so future proposals and incidents recall it.
+                  </span>
+                </span>
+              </label>
+
+              {recordAsDecision && (
+                <input
+                  type="text"
+                  value={decisionNote}
+                  onChange={(e) => setDecisionNote(e.target.value)}
+                  placeholder="Optional decision rationale (e.g. Never restart pods before raising pool max)..."
+                  className="w-full text-xs px-3 py-2 bg-white border border-violet-200 rounded-btn focus-visible:outline-2 focus-visible:outline-primary placeholder:text-text-muted"
+                />
               )}
             </div>
           </form>

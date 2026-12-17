@@ -9,12 +9,14 @@ import {
   AvoidItem,
   Hypothesis,
   ResolvePayload,
+  DecisionRecord,
 } from '@/lib/types';
 import {
   getIncident,
   triage,
   sendFeedback,
   resolveIncident,
+  recallDecisionsForIncident,
   IS_MOCK_MODE,
 } from '@/lib/api';
 import {
@@ -31,6 +33,7 @@ import { MemoryToggle } from '@/components/incident/MemoryToggle';
 import { TriageStepper } from '@/components/incident/TriageStepper';
 import { HypothesisCard } from '@/components/incident/HypothesisCard';
 import { AvoidList } from '@/components/incident/AvoidList';
+import { DecisionsContextPanel } from '@/components/incident/DecisionsContextPanel';
 import { MemoryPanel } from '@/components/incident/MemoryPanel';
 import { Timeline } from '@/components/incident/Timeline';
 import { RedactedLogs } from '@/components/incident/RedactedLogs';
@@ -67,6 +70,7 @@ export default function IncidentViewPage({
   const [hasToggledOnce, setHasToggledOnce] = useState(false);
   const [isTriaging, setIsTriaging] = useState(false);
   const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
+  const [relatedDecisions, setRelatedDecisions] = useState<DecisionRecord[]>([]);
   const [avoidItems, setAvoidItems] = useState<AvoidItem[]>([]);
   const [highlightedPrecedentId, setHighlightedPrecedentId] = useState<
     string | null
@@ -92,11 +96,21 @@ export default function IncidentViewPage({
         // Initial timeline
         setTimelineEvents([...MOCK_TIMELINE]);
 
-        // Run initial triage with memory ON
+        // Run initial triage with memory ON + recall related decisions for incident description
         setIsTriaging(true);
-        const result = await triage(incidentId, 'on');
+        const [result, recalledDecisions] = await Promise.all([
+          triage(incidentId, 'on'),
+          inc
+            ? recallDecisionsForIncident(`${inc.title} ${inc.signature}`, inc.service)
+            : Promise.resolve([]),
+        ]);
         if (!isMounted) return;
         setTriageResult(result);
+        setRelatedDecisions(
+          recalledDecisions.length > 0
+            ? recalledDecisions
+            : result.related_decisions || []
+        );
         if (result.hypotheses.length > 0) {
           setAvoidItems(result.hypotheses[0].avoid || []);
         }
@@ -163,6 +177,17 @@ export default function IncidentViewPage({
       setTriageResult(result);
 
       if (enabled) {
+        const recalledDecisions = incident
+          ? await recallDecisionsForIncident(
+              `${incident.title} ${incident.signature}`,
+              incident.service
+            )
+          : [];
+        setRelatedDecisions(
+          recalledDecisions.length > 0
+            ? recalledDecisions
+            : result.related_decisions || []
+        );
         toastMemory(
           'Memory Triage Active',
           'Recalled 2 historical precedents with 96% match.'
@@ -176,6 +201,7 @@ export default function IncidentViewPage({
           'Switched to general knowledge heuristics without institutional precedents.'
         );
         setAvoidItems([]);
+        setRelatedDecisions([]);
       }
     } catch (err) {
       console.error(err);
@@ -558,6 +584,11 @@ export default function IncidentViewPage({
                 items={avoidItems}
                 onCitationClick={handleCitationClick}
               />
+
+              {/* Related past decisions */}
+              {memoryEnabled && relatedDecisions.length > 0 && (
+                <DecisionsContextPanel decisions={relatedDecisions} />
+              )}
 
               {/* Memory Panel */}
               {memoryEnabled && triageResult.precedents.length > 0 ? (
