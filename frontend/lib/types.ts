@@ -59,6 +59,7 @@ export interface TriageResult {
   memory_unavailable: boolean;
   hypotheses: Hypothesis[];
   precedents: Precedent[];
+  related_decisions?: DecisionRecord[];
   generated_at: string;
 }
 
@@ -147,4 +148,95 @@ export interface ResolvePayload {
   fix: string;
   failed_steps: string[];
   time_to_resolve_minutes?: number;
+  record_as_decision?: boolean;
+  decision_note?: string;
+}
+
+export type DecisionOutcome = 'worked' | 'failed' | 'mixed' | 'pending';
+export type DecisionSource =
+  | 'manual'
+  | 'incident_resolution'
+  | 'postmortem'
+  | 'architecture';
+export type ProposalVerdict =
+  | 'tried_before'
+  | 'proceed_with_care'
+  | 'new_ground';
+
+export interface DecisionRecord {
+  id: string;
+  title: string;
+  service: string;
+  decision: string;
+  reason: string;
+  outcome: DecisionOutcome;
+  outcome_summary: string;
+  source: DecisionSource;
+  source_incident_id?: string;
+  tags: string[];
+  decided_at: string;
+  decided_by: string;
+}
+
+export interface DecisionCreatePayload {
+  title: string;
+  service: string;
+  decision: string;
+  reason: string;
+  outcome: DecisionOutcome;
+  outcome_summary: string;
+  source?: DecisionSource;
+  source_incident_id?: string;
+  tags?: string[];
+  decided_by?: string;
+}
+
+export interface ProposalCheckRequest {
+  proposal: string;
+  service: string;
+  context?: string;
+}
+
+export interface ProposalCitation {
+  id: string;
+  kind: 'decision' | 'incident';
+  title: string;
+  service: string;
+  outcome: string;
+  why: string;
+}
+
+export interface ProposalEvaluation {
+  verdict: ProposalVerdict;
+  summary: string;
+  warnings: string[];
+  cited_decisions: DecisionRecord[];
+  cited_incidents: ProposalCitation[];
+  recommendation: string;
+}
+
+export type AskVerdict = 'repeat' | 'caution' | 'clear';
+
+export interface AskCitedMemory {
+  id: string;
+  kind: 'decision' | 'incident';
+  title: string;
+  reason: string;
+  outcome?: string;
+}
+
+export interface DecisionAskResult {
+  verdict: AskVerdict;
+  headline: string;
+  why: string;
+  cited: string[];
+  cited_details?: AskCitedMemory[];
+  memory_used: boolean;
+}
+
+export interface DecisionFeedbackPayload {
+  decision_id?: string;
+  query: string;
+  verdict: 'useful' | 'not_relevant';
+  note?: string;
 }

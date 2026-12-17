@@ -10,6 +10,7 @@ import { IS_MOCK_MODE } from '@/lib/api';
 const navItems = [
   { label: 'Incidents', href: '/' },
   { label: 'Deploys', href: '/deploys' },
+  { label: 'Decisions', href: '/decisions' },
   { label: 'Insights', href: '/insights' },
   { label: 'Replay', href: '/replay' },
 ];

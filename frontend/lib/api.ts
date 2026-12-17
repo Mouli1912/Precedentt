@@ -6,6 +6,12 @@ import {
   ReplayPoint,
   AskReflectResponse,
   ResolvePayload,
+  DecisionRecord,
+  DecisionCreatePayload,
+  ProposalCheckRequest,
+  ProposalEvaluation,
+  DecisionAskResult,
+  DecisionFeedbackPayload,
 } from './types';
 import {
   MOCK_INCIDENTS,
@@ -15,7 +21,12 @@ import {
   MOCK_WEEKLY_BRIEF,
   MOCK_REPLAY_POINTS,
   MOCK_REFLECT_ANSWERS,
+  MOCK_DECISIONS,
+  evaluateMockProposal,
+  askMockDecision,
 } from './mock';
+
+let mockDecisionsStore: DecisionRecord[] = [...MOCK_DECISIONS];
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 export const IS_MOCK_MODE =
@@ -107,6 +118,26 @@ export async function resolveIncident(
       root_cause: payload.root_cause,
       fix: payload.fix,
     };
+    if (payload.record_as_decision !== false) {
+      const newDecision: DecisionRecord = {
+        id: `DEC-${Math.floor(Math.random() * 800 + 100)}`,
+        title: `Resolution for ${inc.id}: ${inc.title}`,
+        service: inc.service,
+        decision: payload.fix,
+        reason: payload.decision_note || payload.root_cause,
+        outcome: 'worked',
+        outcome_summary:
+          payload.failed_steps.length > 0
+            ? `Resolved in ${payload.time_to_resolve_minutes || 18}m. Avoided: ${payload.failed_steps.join('; ')}`
+            : `Resolved in ${payload.time_to_resolve_minutes || 18}m.`,
+        source: 'incident_resolution',
+        source_incident_id: inc.id,
+        tags: ['decision', 'incident', inc.service],
+        decided_at: new Date().toISOString(),
+        decided_by: '@alex.chen',
+      };
+      mockDecisionsStore = [newDecision, ...mockDecisionsStore];
+    }
     return { success: true, incident: updated };
   }
   const res = await fetch(`${API_BASE_URL}/v1/incidents/${id}/resolve`, {
@@ -237,4 +268,144 @@ export async function fireDemoAlert(): Promise<{ success: boolean; incident_id: 
   const res = await fetch(`${API_BASE_URL}/v1/alerts/demo`, { method: 'POST' });
   if (!res.ok) throw new Error('Failed to trigger demo alert');
   return res.json();
+}
+
+export async function listDecisions(): Promise<DecisionRecord[]> {
+  if (IS_MOCK_MODE) {
+    await delay(450);
+    return [...mockDecisionsStore];
+  }
+  const res = await fetch(`${API_BASE_URL}/decisions`);
+  if (!res.ok) throw new Error('Failed to fetch decisions');
+  return res.json();
+}
+
+export async function createDecision(
+  payload: DecisionCreatePayload
+): Promise<DecisionRecord> {
+  if (IS_MOCK_MODE) {
+    await delay(500);
+    const record: DecisionRecord = {
+      id: `DEC-${Math.floor(Math.random() * 800 + 100)}`,
+      title: payload.title,
+      service: payload.service,
+      decision: payload.decision,
+      reason: payload.reason,
+      outcome: payload.outcome,
+      outcome_summary: payload.outcome_summary || 'Recorded in team decision memory.',
+      source: payload.source || 'manual',
+      source_incident_id: payload.source_incident_id,
+      tags: payload.tags && payload.tags.length > 0 ? payload.tags : ['decision', payload.service],
+      decided_at: new Date().toISOString(),
+      decided_by: payload.decided_by || '@alex.chen',
+    };
+    mockDecisionsStore = [record, ...mockDecisionsStore];
+    return record;
+  }
+  const res = await fetch(`${API_BASE_URL}/decisions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: payload.title,
+      context: payload.decision,
+      reason: payload.reason,
+      outcome: payload.outcome === 'worked' || payload.outcome === 'failed' ? payload.outcome : 'unknown',
+      note: payload.outcome_summary,
+      service: payload.service,
+    }),
+  });
+  if (!res.ok) throw new Error('Failed to create decision');
+  return res.json();
+}
+
+export async function evaluateProposal(
+  payload: ProposalCheckRequest
+): Promise<ProposalEvaluation> {
+  if (IS_MOCK_MODE) {
+    await delay(650);
+    return evaluateMockProposal(payload.proposal, payload.service, mockDecisionsStore);
+  }
+  const res = await fetch(`${API_BASE_URL}/decisions/ask`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: payload.proposal, service: payload.service }),
+  });
+  if (!res.ok) throw new Error('Failed to evaluate proposal');
+  return res.json();
+}
+
+export async function askDecision(
+  question: string,
+  options: { memory: boolean; service?: string }
+): Promise<DecisionAskResult> {
+  if (IS_MOCK_MODE) {
+    await delay(options.memory ? 650 : 450);
+    return askMockDecision(question, options.memory, mockDecisionsStore);
+  }
+  const res = await fetch(`${API_BASE_URL}/decisions/ask`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      question,
+      service: options.service,
+      memory: options.memory,
+    }),
+  });
+  if (!res.ok) throw new Error('Failed to ask decision memory');
+  const data = await res.json();
+  return {
+    ...data,
+    memory_used: options.memory,
+  };
+}
+
+export async function sendDecisionFeedback(
+  payload: DecisionFeedbackPayload
+): Promise<{ success: boolean }> {
+  if (IS_MOCK_MODE) {
+    await delay(300);
+    return { success: true };
+  }
+  const res = await fetch(`${API_BASE_URL}/decisions/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error('Failed to retain decision feedback');
+  return res.json();
+}
+
+export async function recallDecisionsForIncident(
+  description: string,
+  service?: string
+): Promise<DecisionRecord[]> {
+  if (IS_MOCK_MODE) {
+    await delay(250);
+    const q = description.toLowerCase();
+    const keywords = q
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3);
+
+    const scored = mockDecisionsStore
+      .map((dec) => {
+        const hay = `${dec.title} ${dec.decision} ${dec.reason} ${dec.tags.join(' ')}`.toLowerCase();
+        let score = service && dec.service === service ? 2 : 0;
+        for (const kw of keywords) {
+          if (hay.includes(kw)) score += 1;
+        }
+        return { dec, score };
+      })
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((item) => item.dec);
+
+    return scored;
+  }
+
+  const params = service ? `?service=${encodeURIComponent(service)}` : '';
+  const res = await fetch(`${API_BASE_URL}/decisions${params}`);
+  if (!res.ok) return [];
+  const list: DecisionRecord[] = await res.json();
+  return list.slice(0, 3);
 }

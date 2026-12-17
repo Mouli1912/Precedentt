@@ -1,0 +1,573 @@
+[
+  {
+    "title": "Adopt PgBouncer transaction pooling for checkout-api",
+    "category": "infra",
+    "service": "checkout",
+    "context": "Checkout autoscaled to 12 pods during autumn flash promo (1,850 req/s) and exhausted PostgreSQL max_connections=250.",
+    "options_rejected": [
+      "Raise RDS max_connections from 250 to 800",
+      "Add 2 read replicas for checkout writes"
+    ],
+    "reason": "Increasing RDS max_connections above 500 caused 1.9 GB extra backend memory overhead and context-switch thrashing.",
+    "outcome": "worked",
+    "note": "Server pool capped at 50 connections; p99 checkout DB wait dropped from 420ms to 11ms.",
+    "date": "2025-10-08",
+    "source_incident_id": "INC-001"
+  },
+  {
+    "title": "Standardize on Datadog APM over self-hosted Prometheus + Tempo",
+    "category": "vendors",
+    "service": "platform",
+    "context": "Team spent 14 hrs/week maintaining self-hosted trace collectors during Q4 traffic growth.",
+    "options_rejected": [
+      "Self-hosted Grafana Tempo + Jaeger cluster",
+      "New Relic enterprise tier"
+    ],
+    "reason": "Datadog APM offered 15-day trace retention and auto-instrumentation for FastAPI at $4,200/mo vs 0.4 FTE ops burden.",
+    "outcome": "worked",
+    "note": "Onboarding time for new microservices dropped from 3 days to 45 minutes.",
+    "date": "2025-10-19"
+  },
+  {
+    "title": "Require senior SRE shadow rotation for first 6 weeks of new hires",
+    "category": "hiring",
+    "service": "platform",
+    "context": "Two Q3 backend hires paged into Sev1s in week 2 had 48-minute MTTR vs 19-minute team median.",
+    "options_rejected": [
+      "Immediate solo primary on-call after week 1",
+      "Exempt new hires from on-call for 6 months"
+    ],
+    "reason": "Structured 6-week shadow rotation with 3 simulated game-days builds runbook familiarity without burnout.",
+    "outcome": "worked",
+    "note": "New-hire solo MTTR improved from 48m to 21m across 5 subsequent hires.",
+    "date": "2025-11-03"
+  },
+  {
+    "title": "Enable aggressive Redis client-side caching in payments-worker",
+    "category": "infra",
+    "service": "payments",
+    "context": "Payments settlement batch hit 9,400 Redis GETs/sec during end-of-day reconciliation.",
+    "options_rejected": [
+      "Upgrade Redis cluster to r6g.2xlarge",
+      "Batch settlement queries into 50-item slices"
+    ],
+    "reason": "Wanted zero-infra-cost latency reduction via in-process TTL cache (60s) on idempotency keys.",
+    "outcome": "failed",
+    "note": "Stale local cache across 6 worker pods caused 14 duplicate settlement attempts ($18,400 reversed). Rolled back after 4 hours.",
+    "date": "2025-11-14"
+  },
+  {
+    "title": "Adopt trunk-based development with 2-hour max PR lifetime",
+    "category": "process",
+    "service": "platform",
+    "context": "Long-lived feature branches (avg 6.5 days) caused 3 merge-conflict regressions in November releases.",
+    "options_rejected": [
+      "Weekly release train with QA freeze branch",
+      "Mandatory 3-approver gate on all PRs"
+    ],
+    "reason": "Small PRs (<250 LOC) behind feature flags keep rollback blast radius under 1 feature.",
+    "outcome": "worked",
+    "note": "Deploy frequency rose from 4/week to 19/week; rollback rate fell from 11% to 3.2%.",
+    "date": "2025-11-26"
+  },
+  {
+    "title": "Switch email delivery vendor from SendGrid to Postmark",
+    "category": "vendors",
+    "service": "checkout",
+    "context": "Order confirmation emails saw 6.8% soft-bounce delays (>4 min) on Black Friday warmup.",
+    "options_rejected": [
+      "Stay on SendGrid shared IP pool",
+      "Build in-house AWS SES bounce pipeline"
+    ],
+    "reason": "Postmark transactional stream delivered 99.4% <3s delivery at $1,150/mo for 1.8M emails.",
+    "outcome": "worked",
+    "note": "Support tickets for missing receipts dropped 71% in December.",
+    "date": "2025-12-04"
+  },
+  {
+    "title": "Auto-restart checkout pods on p99 > 1500ms alert",
+    "category": "process",
+    "service": "checkout",
+    "context": "On-call runbook v1 recommended immediate `kubectl rollout restart` to clear slow checkout threads.",
+    "options_rejected": [
+      "Inspect db.pool.in_use before pod recycling",
+      "Shed 20% non-critical traffic first"
+    ],
+    "reason": "Thought pod restarts would clear stuck HTTP keep-alive sockets within 90 seconds.",
+    "outcome": "failed",
+    "note": "Warming pods opened 20 connections each simultaneously, triggering an RDS connection storm and 504 wave.",
+    "date": "2025-12-12",
+    "source_incident_id": "INC-001"
+  },
+  {
+    "title": "Pause staff-level distributed systems hire in favor of 2 mid-level platform engineers",
+    "category": "hiring",
+    "service": "platform",
+    "context": "Staff req remained open 17 weeks with 2 late-stage declines while CI/CD backlog grew to 34 tickets.",
+    "options_rejected": [
+      "Keep staff req open another quarter with agency retainer",
+      "Outsource Terraform modules to contractor"
+    ],
+    "reason": "Two mid-level engineers at $165k base each unblocked Terraform, alert hygiene, and runbook automation faster.",
+    "outcome": "worked",
+    "note": "Both hires ramped in 5 weeks and cut alert noise by 38%.",
+    "date": "2025-12-22"
+  },
+  {
+    "title": "Migrate Elasticsearch data nodes to spot instances for 45% savings",
+    "category": "infra",
+    "service": "search",
+    "context": "Search cluster AWS bill reached $9,800/mo on on-demand i3en.xlarge nodes.",
+    "options_rejected": [
+      "Purchase 1-year Compute Savings Plan (28% discount)",
+      "Reduce replica count from 2 to 1"
+    ],
+    "reason": "Spot interruption rate in us-east-1a looked <2% over 30-day lookback.",
+    "outcome": "failed",
+    "note": "Three nodes reclaimed within 11 minutes during peak evening traffic, causing 28 minutes of red cluster state. Reverted to Savings Plan.",
+    "date": "2026-01-09"
+  },
+  {
+    "title": "Enforce mandatory pre-deploy DB config diff check",
+    "category": "process",
+    "service": "checkout",
+    "context": "Unreviewed HikariCP timeout tweak in YAML silently reduced pool max from 50 to 20.",
+    "options_rejected": [
+      "Manual DBA sign-off on all PRs",
+      "Lock config files in separate repo"
+    ],
+    "reason": "Automated CI check on `db.pool.*` keys flags high-risk diffs without slowing non-DB deploys.",
+    "outcome": "worked",
+    "note": "Caught 3 accidental pool-size regressions in staging over the next 6 months.",
+    "date": "2026-01-21"
+  },
+  {
+    "title": "Adopt Stripe Billing & Radar instead of custom fraud rules engine",
+    "category": "vendors",
+    "service": "payments",
+    "context": "Chargeback rate crept to 0.78% ($24k/mo) on digital gift card orders.",
+    "options_rejected": [
+      "Maintain internal Python rules engine",
+      "Integrate Sift enterprise ($3,500/mo minimum)"
+    ],
+    "reason": "Stripe Radar at $0.05/screened txn integrated in 4 days with zero extra vendor contract.",
+    "outcome": "worked",
+    "note": "Chargeback rate fell from 0.78% to 0.19% within 45 days.",
+    "date": "2026-02-02"
+  },
+  {
+    "title": "Cap checkout-api HikariCP pool at 20 per pod to protect RDS",
+    "category": "infra",
+    "service": "checkout",
+    "context": "DBA worried 10 pods x 50 connections would overwhelm db.r6g.xlarge.",
+    "options_rejected": [
+      "Set pool max=50 with PgBouncer transaction mode",
+      "Add circuit breaker at 80% pool utilization"
+    ],
+    "reason": "Conservative per-pod cap aimed to keep total direct connections under 200.",
+    "outcome": "failed",
+    "note": "Under 3.5x promo burst, pool max=20 starved requests at 2,140ms p99 until raised back to 50 via PgBouncer.",
+    "date": "2026-02-15",
+    "source_incident_id": "INC-001"
+  },
+  {
+    "title": "Switch technical interview loop to debugging a live broken FastAPI service",
+    "category": "hiring",
+    "service": "platform",
+    "context": "LeetCode-style algorithm screens had poor correlation with on-call incident triage speed.",
+    "options_rejected": [
+      "Take-home 6-hour project",
+      "Pure system design whiteboard loop"
+    ],
+    "reason": "45-minute live debugging of a realistic DB pool + log scenario tests signal-reading and calm prioritization.",
+    "outcome": "worked",
+    "note": "Candidate offer acceptance rose to 86% and 90-day performance ratings improved.",
+    "date": "2026-02-27"
+  },
+  {
+    "title": "Move search autocomplete index from gp2 to gp3 EBS (6000 IOPS)",
+    "category": "infra",
+    "service": "search",
+    "context": "Elasticsearch replica sync lag spiked >120s during hourly segment merges.",
+    "options_rejected": [
+      "Add 2 more Elasticsearch data nodes (+$1,400/mo)",
+      "Disable refresh interval during business hours"
+    ],
+    "reason": "gp2 burst credit exhaustion throttled disk I/O at 100 IOPS; gp3 guarantees 6,000 baseline IOPS.",
+    "outcome": "worked",
+    "note": "Sync lag stayed <2s and monthly storage cost dropped by 18% ($320/mo saved).",
+    "date": "2026-03-11",
+    "source_incident_id": "INC-008"
+  },
+  {
+    "title": "Adopt blameless 30-minute postmortem template with mandatory Avoid List",
+    "category": "process",
+    "service": "platform",
+    "context": "Postmortems averaged 4 pages of prose; engineers still repeated failed fixes 3 months later.",
+    "options_rejected": [
+      "Require 2-hour VP-reviewed postmortem doc",
+      "Skip postmortems for Sev3 incidents"
+    ],
+    "reason": "Recording failed remediation steps explicitly in an Avoid List makes lessons actionable during future triage.",
+    "outcome": "worked",
+    "note": "Postmortem completion rate jumped from 52% to 94% within 2 sprints.",
+    "date": "2026-03-24"
+  },
+  {
+    "title": "Use Cloudflare Workers for edge geo-routing and bot rate limiting",
+    "category": "vendors",
+    "service": "search",
+    "context": "Scraper bots generated 38% of search/autocomplete QPS (1,100 req/s) without converting.",
+    "options_rejected": [
+      "AWS WAF rate-based rules only",
+      "Self-hosted Envoy rate-limit service"
+    ],
+    "reason": "Cloudflare Workers + Turnstile at $250/mo blocked 92% of headless scrapers before hitting origin.",
+    "outcome": "worked",
+    "note": "Origin search CPU dropped 34% and p95 latency improved by 28ms.",
+    "date": "2026-04-06"
+  },
+  {
+    "title": "Consolidate payments & checkout into a single monorepo",
+    "category": "process",
+    "service": "payments",
+    "context": "Cross-repo proto/schema changes required 4 coordinated PRs and caused 2 version-skew bugs.",
+    "options_rejected": [
+      "Publish versioned internal PyPI packages",
+      "Keep 6 separate repos with Renovate bot"
+    ],
+    "reason": "Atomic commits across shared schemas eliminate drift between checkout and payments.",
+    "outcome": "unknown",
+    "note": "Migration 70% complete; CI cache times still being tuned (currently 6m 20s).",
+    "date": "2026-04-18"
+  },
+  {
+    "title": "Hire dedicated FinOps / Cloud Cost contractor for 3 months",
+    "category": "hiring",
+    "service": "platform",
+    "context": "Monthly AWS spend grew 29% QoQ to $41,500 without clear per-service attribution.",
+    "options_rejected": [
+      "Open full-time FinOps headcount",
+      "Purchase CloudZero ($2,400/mo)"
+    ],
+    "reason": "Short-term $18k engagement to tag all Terraform resources and right-size RDS/EBS.",
+    "outcome": "worked",
+    "note": "Identified $8,900/mo in idle NAT gateways and over-provisioned staging clusters (5x ROI in 60 days).",
+    "date": "2026-05-01"
+  },
+  {
+    "title": "Route all checkout DB traffic through PgBouncer with server_pool_max=50",
+    "category": "infra",
+    "service": "checkout",
+    "context": "Flash sale autoscaled checkout-api to 10 pods and saturated direct PostgreSQL connection slots.",
+    "options_rejected": [
+      "Disable HPA autoscaling above 4 pods",
+      "Rolling restart pods during saturation"
+    ],
+    "reason": "Transaction-mode pooling decouples pod count from RDS backend connections.",
+    "outcome": "worked",
+    "note": "Handled 4,200 concurrent checkout sessions with 0 PoolAcquireTimeoutExceptions.",
+    "date": "2026-05-14",
+    "source_incident_id": "INC-014"
+  },
+  {
+    "title": "Replace PagerDuty with Slack-only webhook alerts for Sev3",
+    "category": "vendors",
+    "service": "platform",
+    "context": "PagerDuty per-seat renewal jumped 22% to $1,950/mo for 28 engineers.",
+    "options_rejected": [
+      "Migrate all Sev1-Sev3 to Opsgenie",
+      "Eliminate all Sev3 alerts"
+    ],
+    "reason": "Only Sev1/Sev2 require phone/SMS escalation; Sev3 belongs in `#alerts-triage` during business hours.",
+    "outcome": "worked",
+    "note": "Cut PagerDuty licenses from 28 to 12 on-call responders, saving $9,600/year.",
+    "date": "2026-05-27"
+  },
+  {
+    "title": "Disable Redis Redlock validation during high-latency settlement batches",
+    "category": "infra",
+    "service": "payments",
+    "context": "Settlement batch job took 6.2s while Redlock TTL was 5s, causing lock contention errors.",
+    "options_rejected": [
+      "Increase Redlock TTL from 5s to 15s and slice batches to 50",
+      "Move settlement queue to Postgres advisory locks"
+    ],
+    "reason": "Temporary bypass flag proposed to clear end-of-day settlement backlog before 17:00 cutoff.",
+    "outcome": "failed",
+    "note": "Disabling lock validation caused 9 double-charged batch entries. Reverted immediately and applied 15s TTL + 50-item slicing.",
+    "date": "2026-06-08",
+    "source_incident_id": "INC-019"
+  },
+  {
+    "title": "Extend Redlock lease TTL to 15s and batch settlements in slices of 50",
+    "category": "infra",
+    "service": "payments",
+    "context": "Follow-up fix after Redis lock lease expiration interrupted 6.2s batch settlement runs.",
+    "options_rejected": [
+      "Increase lease TTL to 120s without batching",
+      "Single-thread all settlement workers"
+    ],
+    "reason": "15s TTL covers worst-case 9s slice execution while 50-item chunking keeps lock hold time predictable.",
+    "outcome": "worked",
+    "note": "Zero lock contention timeouts across 90 consecutive nightly settlement runs.",
+    "date": "2026-06-11",
+    "source_incident_id": "INC-019"
+  },
+  {
+    "title": "Require architecture decision records (ADRs) for any new external vendor > $500/mo",
+    "category": "process",
+    "service": "platform",
+    "context": "Three teams independently signed SaaS tools totaling $4,800/mo with overlapping observability features.",
+    "options_rejected": [
+      "Freeze all SaaS procurement for 6 months",
+      "Require CFO approval for every $50 tool"
+    ],
+    "reason": "Lightweight 1-page ADR reviewed in weekly tech sync prevents duplicate tooling without blocking sub-$500 experiments.",
+    "outcome": "worked",
+    "note": "Consolidated 2 overlapping log/APM tools, saving $2,100/mo.",
+    "date": "2026-06-23"
+  },
+  {
+    "title": "Adopt Groq Llama 3.3 70B as primary triage LLM with 8B fallback",
+    "category": "vendors",
+    "service": "platform",
+    "context": "On-call triage needed <1.5s latency for hypothesis generation during Sev1 pages.",
+    "options_rejected": [
+      "Self-host vLLM on g5.2xlarge ($870/mo idle)",
+      "Use GPT-4o synchronously for all log chunks"
+    ],
+    "reason": "Groq inference delivered ~650ms median time-to-first-hypothesis with automatic 8B fallback on rate limits.",
+    "outcome": "worked",
+    "note": "99.7% triage completion rate under 2 seconds across 180 simulated alerts.",
+    "date": "2026-07-04"
+  },
+  {
+    "title": "Split checkout-api on-call from payments-worker on-call rotation",
+    "category": "hiring",
+    "service": "payments",
+    "context": "Combined rotation reached 14 pages/week, causing alert fatigue and slow payments root-causing.",
+    "options_rejected": [
+      "Hire 24/7 NOC contractor team",
+      "Keep single 12-person rotation"
+    ],
+    "reason": "Dedicated 6-person payments rotation pairs domain owners with Stripe/Redis expertise.",
+    "outcome": "worked",
+    "note": "Payments Sev2 MTTR dropped from 44m to 24m.",
+    "date": "2026-07-16"
+  },
+  {
+    "title": "Add SmartyStreets cached postcode fallback on HTTP 429 rate limits",
+    "category": "infra",
+    "service": "checkout",
+    "context": "Duplicate client retries exhausted SmartyStreets 250 req/s quota during evening promo.",
+    "options_rejected": [
+      "Upgrade SmartyStreets to enterprise tier (+$2,800/mo)",
+      "Fail checkout hard when address API returns 429"
+    ],
+    "reason": "Cached postcode validation + doubled exponential backoff keeps checkout converting during upstream 429s.",
+    "outcome": "worked",
+    "note": "Zero checkout conversions lost during subsequent vendor throttling; 2% rural addresses defer async verification.",
+    "date": "2026-07-29",
+    "source_incident_id": "INC-022"
+  },
+  {
+    "title": "Adopt Elasticsearch thread_pool.search.queue_size=2000 with load shedding",
+    "category": "infra",
+    "service": "search",
+    "context": "Search queue hit 1,000/1,000 capacity during category-page cache miss storm.",
+    "options_rejected": [
+      "Set queue_size=10000 without shedding",
+      "Double Elasticsearch node count immediately"
+    ],
+    "reason": "Unbounded queues cause OOM; moderate queue (2,000) + fast 429 shedding protects heap stability.",
+    "outcome": "unknown",
+    "note": "Deployed to staging; awaiting next peak load test to confirm 99th percentile tail behavior.",
+    "date": "2026-08-09",
+    "source_incident_id": "INC-025"
+  },
+  {
+    "title": "Use Anthropic Claude Sonnet for Decision Memory verdict synthesis",
+    "category": "vendors",
+    "service": "platform",
+    "context": "Needed high-precision reasoning over conflicting historical decisions and incident timelines.",
+    "options_rejected": [
+      "Regex keyword matching only",
+      "Fine-tune a small 7B local classifier"
+    ],
+    "reason": "Claude Sonnet structured JSON verdicts accurately distinguish 'repeat' vs 'caution' vs 'clear' with explicit citations.",
+    "outcome": "worked",
+    "note": "Achieved 92% agreement with senior staff engineers on 25 historical proposal benchmarks.",
+    "date": "2026-08-19"
+  },
+  {
+    "title": "Freeze new microservice creation for Q3; extend existing FastAPI services",
+    "category": "process",
+    "service": "platform",
+    "context": "11 microservices for a 14-engineer org created excessive boilerplate, Helm charts, and on-call sprawl.",
+    "options_rejected": [
+      "Adopt Backstage IDP immediately",
+      "Split checkout into 3 more services (cart, tax, promo)"
+    ],
+    "reason": "Modularizing within existing services avoids distributed tracing gaps and Terraform duplication.",
+    "outcome": "worked",
+    "note": "Shipped promo engine 3 weeks ahead of schedule with zero new pager alerts.",
+    "date": "2026-08-28"
+  },
+  {
+    "title": "Increase Stripe webhook timestamp tolerance to 600s during SDK upgrade",
+    "category": "infra",
+    "service": "payments",
+    "context": "Stripe SDK upgrade introduced WebhookSignatureVerificationError 500s under 350s clock/queue skew.",
+    "options_rejected": [
+      "Disable webhook signature verification entirely",
+      "Downgrade stripe-sdk without investigating NTP drift"
+    ],
+    "reason": "Temporary 600s tolerance + NTP sync fix restores webhook processing while preserving HMAC verification.",
+    "outcome": "unknown",
+    "note": "Monitoring 500 rate post-deploy; plan to tighten tolerance back to 300s after NTP audit.",
+    "date": "2026-09-03",
+    "source_incident_id": "INC-028"
+  },
+  {
+    "title": "Contract fractional DBA for 10 hrs/month for query plan reviews",
+    "category": "hiring",
+    "service": "checkout",
+    "context": "Two checkout latency regressions stemmed from missing composite indexes on `checkout_orders`.",
+    "options_rejected": [
+      "Hire full-time DBA ($195k)",
+      "Rely solely on ORM query logging"
+    ],
+    "reason": "Fractional DBA at $2,200/mo reviews top-10 `pg_stat_statements` queries biweekly.",
+    "outcome": "worked",
+    "note": "Added 3 composite indexes that cut checkout DB CPU by 41%.",
+    "date": "2026-09-08"
+  },
+  {
+    "title": "Require canary 10% traffic bake for 15 minutes on all DB-touching deploys",
+    "category": "process",
+    "service": "checkout",
+    "context": "Full-fleet rollouts propagated bad pool configs across 100% of pods in under 90 seconds.",
+    "options_rejected": [
+      "Manual QA gate in staging only",
+      "Deploy only on Tuesdays"
+    ],
+    "reason": "15-minute 10% canary catches `PoolAcquireTimeoutException` before customer-wide impact.",
+    "outcome": "worked",
+    "note": "Blocked 1 bad pool config in September before reaching >10% of users.",
+    "date": "2026-09-12"
+  },
+  {
+    "title": "Evaluate CockroachDB to replace PostgreSQL for multi-region checkout",
+    "category": "infra",
+    "service": "checkout",
+    "context": "Explored active-active multi-region writes for EU/US expansion.",
+    "options_rejected": [
+      "Immediate production migration to CockroachDB",
+      "Aurora Global Database"
+    ],
+    "reason": "PoC showed 2.4x higher p99 write latency (38ms vs 16ms) for single-region US traffic.",
+    "outcome": "failed",
+    "note": "Rejected for now; single-region RDS + read replicas meets 99.95% SLA at 1/3 the cost.",
+    "date": "2026-09-16"
+  },
+  {
+    "title": "Adopt Hindsight memory bank for unified incident + decision recall",
+    "category": "infra",
+    "service": "platform",
+    "context": "Postmortems lived in Notion while deploy logs and triage lived in separate tools.",
+    "options_rejected": [
+      "Custom pgvector RAG over Notion exports",
+      "Static Markdown runbooks in Git"
+    ],
+    "reason": "Hindsight tag-based retain/recall/reflect links incident resolutions directly to future proposals.",
+    "outcome": "worked",
+    "note": "Surfaces relevant past decisions alongside incident hypotheses in a single triage screen.",
+    "date": "2026-09-19"
+  },
+  {
+    "title": "Backfill 2 senior full-stack roles with product-minded SRE background",
+    "category": "hiring",
+    "service": "platform",
+    "context": "Internal incident tooling lacked frontend polish and adoption among product engineers.",
+    "options_rejected": [
+      "Assign backend-only engineers to UI",
+      "Outsource internal dashboard to agency"
+    ],
+    "reason": "Engineers comfortable in both FastAPI and Next.js ship cohesive incident workflows twice as fast.",
+    "outcome": "unknown",
+    "note": "1 offer accepted (starts Oct 12); 1 pipeline in final round.",
+    "date": "2026-09-22"
+  },
+  {
+    "title": "Switch from Honeycomb to Datadog Logs for unified 30-day audit retention",
+    "category": "vendors",
+    "service": "payments",
+    "context": "SOC2 audit required 30-day searchable payment webhook logs in one system.",
+    "options_rejected": [
+      "Keep split Honeycomb + S3 Glacier",
+      "Self-host OpenSearch"
+    ],
+    "reason": "Consolidating logs into Datadog reduced vendor count and simplified SOC2 evidence exports.",
+    "outcome": "worked",
+    "note": "Passed SOC2 Type II log retention check with zero findings; net +$600/mo.",
+    "date": "2026-09-24"
+  },
+  {
+    "title": "Mandate secret redaction before retaining logs into agent memory",
+    "category": "process",
+    "service": "platform",
+    "context": "Raw stack traces occasionally contained DB connection strings and bearer tokens.",
+    "options_rejected": [
+      "Best-effort regex warning only",
+      "Exclude all logs from triage context"
+    ],
+    "reason": "Fail-closed redactor strips credentials before LLM or Hindsight memory ingestion.",
+    "outcome": "worked",
+    "note": "0 leaked credentials across 1,200+ redacted log blocks.",
+    "date": "2026-09-25"
+  },
+  {
+    "title": "Use Redis Cluster with 3 shards for search query result caching",
+    "category": "infra",
+    "service": "search",
+    "context": "Top 500 search terms accounted for 62% of Elasticsearch read load.",
+    "options_rejected": [
+      "Scale Elasticsearch to 12 data nodes",
+      "In-memory LRU per pod (high invalidation skew)"
+    ],
+    "reason": "Shared 3-shard Redis cache with 45s TTL absorbs bursty category queries.",
+    "outcome": "worked",
+    "note": "Cut Elasticsearch CPU from 84% to 39% during weekend peaks.",
+    "date": "2026-09-26"
+  },
+  {
+    "title": "Adopt automated replay benchmark to gate memory ranking changes",
+    "category": "process",
+    "service": "platform",
+    "context": "Tweaking recency decay weights accidentally dropped older Sev1 precedents below generic advice.",
+    "options_rejected": [
+      "Manual spot-check on 2 incidents",
+      "A/B test ranking in live Sev1 pages"
+    ],
+    "reason": "Replaying historical incidents with `as_of` memory measures top-1 accuracy (30% -> 80%) safely offline.",
+    "outcome": "worked",
+    "note": "Prevents ranking regressions before merging scorer changes.",
+    "date": "2026-09-27"
+  },
+  {
+    "title": "Raise checkout DB pool max to 50 and block blind pod restarts on INC-031 pattern",
+    "category": "infra",
+    "service": "checkout",
+    "context": "Deploy D-118 touched db config 40m before checkout p99 latency > 2s (INC-031).",
+    "options_rejected": [
+      "Restart checkout pods immediately",
+      "Kill PostgreSQL backend processes indiscriminately"
+    ],
+    "reason": "Both INC-001 and INC-014 proved pod restarts worsen connection storms; raising pool max to 50 resolves saturation.",
+    "outcome": "unknown",
+    "note": "Active mitigation playbook linked to INC-031; awaiting final postmortem sign-off.",
+    "date": "2026-09-29",
+    "source_incident_id": "INC-031"
+  }
+]
