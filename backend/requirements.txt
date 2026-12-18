@@ -4,6 +4,9 @@ pydantic
 python-dotenv
 argon2-cffi
 sqlalchemy
+psycopg[binary]
+argon2-cffi
+python-dotenv
 alembic
 httpx
 redis

@@ -20,6 +20,8 @@ import {
   IS_MOCK_MODE,
 } from '@/lib/api';
 import { getDemoTimeline, isDemoMode } from '@/lib/demo-mode';
+import { useDemoMode } from '@/components/demo-mode-context';
+import { useAuth } from '@/components/AuthProvider';
 import {
   MOCK_TRIAGE_MEMORY_ON,
   MOCK_TRIAGE_MEMORY_OFF,
@@ -63,6 +65,14 @@ export default function IncidentViewPage({
   const resolvedParams = use(params);
   const incidentId = resolvedParams.id;
   const { success, info, error, memory: toastMemory } = useToast();
+  const { isDemo } = useDemoMode();
+  const { employee } = useAuth();
+  const role = employee?.role.toLowerCase() || '';
+  const canUpdateOperationalMemory =
+    isDemo ||
+    ['admin', 'sre', 'administrator', 'super admin', 'sre primary', 'sre secondary'].includes(
+      role
+    );
 
   // Core incident state
   const [incident, setIncident] = useState<Incident | null>(null);
@@ -624,6 +634,7 @@ export default function IncidentViewPage({
                   isHero={idx === 0}
                   onCitationClick={handleCitationClick}
                   onFeedback={handleFeedback}
+                  canFeedback={canUpdateOperationalMemory}
                   onPreFillResolve={(hyp) => {
                     setAcceptedHypothesis(hyp);
                   }}
@@ -646,6 +657,7 @@ export default function IncidentViewPage({
                 <MemoryPanel
                   precedents={triageResult.precedents}
                   highlightedId={highlightedPrecedentId}
+                  canCorrect={canUpdateOperationalMemory}
                 />
               ) : memoryEnabled && triageResult.precedents.length === 0 ? (
                 <Card padding="md" className="bg-violet-50/30 border-violet-200 text-xs">

@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { DeployItem } from '@/lib/types';
 import { listDeploys, simulateDeploy } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
+import { useDemoMode } from '@/components/demo-mode-context';
+import { BackendErrorBanner } from '@/components/ui/BackendErrorBanner';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -24,9 +27,19 @@ import {
 import clsx from 'clsx';
 
 export default function DeploysPage() {
-  const { success, warning } = useToast();
+  const { success, warning, error } = useToast();
+  const { isDemo } = useDemoMode();
+  const { employee } = useAuth();
+  const role = isDemo ? 'SRE' : employee?.role || 'viewer';
+  const normalizedRole = role.toLowerCase();
+  const canSimulateDeploy =
+    isDemo ||
+    ['admin', 'sre', 'administrator', 'super admin', 'sre primary', 'sre secondary'].includes(
+      normalizedRole
+    );
   const [deploys, setDeploys] = useState<DeployItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Simulation form state
   const [simService, setSimService] = useState('checkout');
@@ -34,20 +47,24 @@ export default function DeploysPage() {
   const [simConfigKeys, setSimConfigKeys] = useState('db.pool.max_connections, db.pool.timeout');
   const [isSimulating, setIsSimulating] = useState(false);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        setLoading(true);
-        const data = await listDeploys();
-        setDeploys(data);
-      } catch (err) {
-        console.error('Failed to load deploys', err);
-      } finally {
-        setLoading(false);
-      }
+  const loadDeploys = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      const data = await listDeploys();
+      setDeploys(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load deploys';
+      setLoadError(msg);
+      setDeploys([]);
+    } finally {
+      setLoading(false);
     }
-    load();
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadDeploys());
+  }, [loadDeploys, isDemo]);
 
   const handleSimulate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,7 +96,8 @@ export default function DeploysPage() {
         success('Simulated Deploy Analyzed', 'No known historical risks matched this diff.');
       }
     } catch (err) {
-      console.error(err);
+      const msg = err instanceof Error ? err.message : 'Failed to simulate deploy';
+      error('Simulation Failed', msg);
     } finally {
       setIsSimulating(false);
     }
@@ -99,8 +117,11 @@ export default function DeploysPage() {
         </div>
       </div>
 
+      {loadError && <BackendErrorBanner message={loadError} onRetry={loadDeploys} />}
+
       {/* Simulate Deploy Form */}
-      <Card
+      {canSimulateDeploy ? (
+        <Card
         header={
           <div className="flex items-center gap-2 text-text">
             <Zap className="w-4 h-4 text-primary" />
@@ -177,6 +198,15 @@ export default function DeploysPage() {
           </div>
         </form>
       </Card>
+      ) : (
+        <Card padding="md" className="bg-surface-muted border-border text-xs text-text-muted">
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              Deploy diff simulation is restricted for <strong className="text-text">{role}</strong>. Switch to SRE Primary or SRE Secondary to run simulations.
+            </span>
+          </div>
+        </Card>
+      )}
 
       {/* Deploy List */}
       <div className="space-y-4">
