@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUp, BrainCircuit, MessageSquareText, Sparkles } from 'lucide-react';
 import { askReflect } from '@/lib/api';
@@ -29,7 +29,20 @@ export default function TeamChatPage() {
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [incidentId, setIncidentId] = useState<string | undefined>();
   const nextId = useRef(0);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const params = new URLSearchParams(window.location.search);
+      const currentIncidentId = params.get('incident') || undefined;
+      if (currentIncidentId) {
+        setIncidentId(currentIncidentId);
+        setQuestion(`What should I know about incident ${currentIncidentId}?`);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const submitQuestion = async (value: string) => {
     const text = value.trim();
@@ -39,7 +52,7 @@ export default function TeamChatPage() {
     setMessages((current) => [...current, { id: nextId.current++, role: 'user', text }]);
     setAsking(true);
     try {
-      const answer: AskReflectResponse = await askReflect(text);
+      const answer: AskReflectResponse = await askReflect(text, { incidentId });
       setMessages((current) => [
         ...current,
         {
@@ -69,6 +82,11 @@ export default function TeamChatPage() {
         <p className="mt-1 text-sm text-text-muted">
           Query incident history, verified fixes, and decisions in plain language.
         </p>
+        {incidentId && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-memory/20 bg-memory-soft px-3 py-1 text-xs font-medium text-memory">
+            Asking about <Link href={`/incidents/${encodeURIComponent(incidentId)}`} className="font-mono underline">{incidentId}</Link>
+          </p>
+        )}
       </div>
 
       <Card className="flex flex-1 flex-col" padding="md">
@@ -113,19 +131,27 @@ export default function TeamChatPage() {
                   ? 'rounded-xl rounded-tr-sm bg-primary px-4 py-3 text-sm text-white'
                   : 'rounded-xl rounded-tl-sm border border-border bg-surface-muted px-4 py-3 text-sm text-text'}>
                   {message.text}
-                  {message.role === 'assistant' && message.citations && message.citations.length > 0 && (
+                  {message.role === 'assistant' && (
                     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2">
-                      <span className="text-[10px] font-medium text-text-muted">Sources</span>
-                      {message.citations.map((citation) => (
-                        <Link
-                          key={`${message.id}-${citation}`}
-                          href={`/incidents/${citation}`}
-                          className="rounded-full border border-memory/20 bg-memory-soft px-2 py-0.5 font-mono text-[10px] font-medium text-memory hover:underline"
-                        >
-                          {citation}
-                        </Link>
-                      ))}
-                      {message.grounded && <Badge variant="success" size="sm">Grounded</Badge>}
+                      {message.citations && message.citations.length > 0 ? (
+                        <>
+                          <span className="text-[10px] font-medium text-text-muted">Incident sources</span>
+                          {message.citations.map((citation) => (
+                            <Link
+                              key={`${message.id}-${citation}`}
+                              href={`/incidents/${encodeURIComponent(citation)}`}
+                              className="rounded-full border border-memory/20 bg-memory-soft px-2 py-0.5 font-mono text-[10px] font-medium text-memory hover:underline"
+                            >
+                              {citation}
+                            </Link>
+                          ))}
+                          {message.grounded && <Badge variant="success" size="sm">Grounded</Badge>}
+                        </>
+                      ) : (
+                        <span className="text-[10px] font-medium text-text-muted">
+                          No relevant incident memory found
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

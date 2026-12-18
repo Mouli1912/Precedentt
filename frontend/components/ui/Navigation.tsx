@@ -13,9 +13,11 @@ import {
   ChevronRight,
   LayoutDashboard,
   LifeBuoy,
+  LogOut,
   Menu,
   MessageSquareText,
   Moon,
+  RotateCcw,
   Search,
   Scale,
   Sun,
@@ -24,6 +26,16 @@ import {
 } from 'lucide-react';
 import { listIncidents } from '@/lib/api';
 import type { Incident } from '@/lib/types';
+import { useDemoMode } from '@/components/demo-mode-context';
+import { useAuth } from '@/components/AuthProvider';
+
+const PUBLIC_NAV_ROUTES = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+]);
 
 const mainItems = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -51,6 +63,8 @@ interface SearchResult {
 export const Navigation: React.FC<NavigationProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
+  const { isDemo, resetKey, resetDemo, exitDemo } = useDemoMode();
+  const { employee, signOut } = useAuth();
   const searchRef = useRef<HTMLInputElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -120,10 +134,16 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
     };
   }, [searchQuery]);
 
+  const dashboardHref = isDemo ? '/demo' : '/dashboard';
+  const resolvedMainItems = useMemo(
+    () => mainItems.map((item) => (item.href === '/' ? { ...item, href: dashboardHref } : item)),
+    [dashboardHref]
+  );
+
   const searchResults = useMemo<SearchResult[]>(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return [];
-    const pages = [...mainItems, ...workflowItems]
+    const pages = [...resolvedMainItems, ...workflowItems]
       .filter((item) => item.label.toLowerCase().includes(query))
       .map((item) => ({ label: item.label, detail: 'Go to page', href: item.href }));
     const matchingIncidents = incidents
@@ -138,10 +158,12 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
         href: `/incidents/${incident.id}`,
       }));
     return [...matchingIncidents, ...pages].slice(0, 7);
-  }, [incidents, searchQuery]);
+  }, [incidents, resolvedMainItems, searchQuery]);
 
   const isActive = (href: string) => {
-    if (href === '/') return pathname === '/';
+    if (href === '/dashboard' || href === '/demo') {
+      return pathname === '/dashboard' || pathname === '/demo';
+    }
     if (href === '/incidents') return pathname.startsWith('/incidents');
     return pathname.startsWith(href);
   };
@@ -184,8 +206,20 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
     );
   };
 
+  if (PUBLIC_NAV_ROUTES.has(pathname)) return <>{children}</>;
+
+  const displayName = isDemo ? 'Demo Operator' : employee?.full_name || 'Employee';
+  const displayEmail = isDemo ? 'demo@precedent.local' : employee?.email || '';
+  const displayRole = isDemo ? 'Isolated Demo' : employee?.role || 'Authorized Employee';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'PR';
+
   return (
-    <div className="flex min-h-screen w-full">
+    <div key={resetKey} className="flex min-h-screen w-full">
       {mobileOpen && (
         <button
           type="button"
@@ -204,7 +238,7 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
       >
         <div className={clsx('flex h-16 shrink-0 items-center border-b border-border px-4', collapsed && 'lg:justify-center lg:px-0')}>
           <Link
-            href="/"
+            href={dashboardHref}
             aria-label="Precedent dashboard"
             className="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-primary"
             onClick={() => setMobileOpen(false)}
@@ -232,7 +266,7 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
             <p className={clsx('px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-text-faint', collapsed && 'lg:hidden')}>
               Main
             </p>
-            {mainItems.map((item) => renderNavItem(item))}
+            {resolvedMainItems.map((item) => renderNavItem(item))}
           </div>
           <div className="space-y-1">
             <p className={clsx('px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-text-faint', collapsed && 'lg:hidden')}>
@@ -282,10 +316,10 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
             title={collapsed ? 'Profile' : undefined}
             className={clsx('flex h-12 w-full items-center gap-3 rounded-lg px-2.5 text-left hover:bg-surface', collapsed && 'lg:justify-center lg:px-0')}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">AC</span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">{initials}</span>
             <span className={clsx('min-w-0 flex-1', collapsed && 'lg:hidden')}>
-              <span className="block truncate text-xs font-semibold text-text">Profile</span>
-              <span className="block truncate text-[10px] text-text-muted">Alex Chen · SRE Primary</span>
+              <span className="block truncate text-xs font-semibold text-text">{displayName}</span>
+              <span className="block truncate text-[10px] text-text-muted">{displayRole}</span>
             </span>
             <ChevronDown className={clsx('h-3.5 w-3.5 text-text-muted', collapsed && 'lg:hidden')} />
           </button>
@@ -294,12 +328,18 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
               'absolute bottom-3 left-[calc(100%+8px)] z-20 w-60 rounded-xl border border-border bg-surface p-3 shadow-lg',
               !collapsed && 'lg:bottom-16 lg:left-3'
             )}>
-              <p className="text-sm font-semibold text-text">Alex Chen</p>
-              <p className="text-xs text-text-muted">alex.chen@team.internal</p>
+              <p className="text-sm font-semibold text-text">{displayName}</p>
+              <p className="text-xs text-text-muted">{displayEmail}</p>
               <div className="my-3 border-t border-border" />
-              <button type="button" onClick={() => setProfileOpen(false)} className="w-full rounded-md px-2 py-1.5 text-left text-xs text-text-muted hover:bg-surface-muted">
-                On-call profile
-              </button>
+              {isDemo ? (
+                <button type="button" onClick={() => { setProfileOpen(false); exitDemo(); }} className="w-full rounded-md px-2 py-1.5 text-left text-xs text-text-muted hover:bg-surface-muted">
+                  Exit Demo
+                </button>
+              ) : (
+                <button type="button" onClick={() => { setProfileOpen(false); void signOut(); }} className="w-full rounded-md px-2 py-1.5 text-left text-xs text-text-muted hover:bg-surface-muted">
+                  Sign Out
+                </button>
+              )}
             </div>
           )}
           <button
@@ -387,6 +427,31 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
           )}
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            {isDemo && (
+              <>
+                <span className="inline-flex items-center rounded-full border border-memory/20 bg-memory-soft px-1.5 py-1 text-[9px] font-bold tracking-wider text-memory sm:px-2.5 sm:text-[10px]">
+                  DEMO MODE
+                </span>
+                <button
+                  type="button"
+                  onClick={resetDemo}
+                  aria-label="Reset demo data"
+                  title="Reset demo data"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-2 text-xs font-medium text-text-muted hover:bg-surface-muted hover:text-text"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">Reset</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={exitDemo}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-muted px-2.5 text-xs font-medium text-text hover:bg-border"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Exit Demo
+                </button>
+              </>
+            )}
             <div className="relative">
               <button
                 type="button"
@@ -426,13 +491,39 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
                 aria-expanded={avatarOpen}
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-primary/20 bg-primary-soft text-xs font-semibold text-primary"
               >
-                AC
+                {initials}
               </button>
               {avatarOpen && (
                 <div className="absolute right-0 top-12 z-40 w-56 rounded-xl border border-border bg-surface p-3 shadow-xl">
-                  <p className="text-sm font-semibold text-text">Alex Chen</p>
-                  <p className="text-xs text-text-muted">alex.chen@team.internal</p>
-                  <p className="mt-2 text-xs text-text-muted">Signed in · SRE Primary</p>
+                  <p className="text-sm font-semibold text-text">{displayName}</p>
+                  <p className="text-xs text-text-muted">{displayEmail}</p>
+                  <p className="mt-1 text-xs text-text-muted">{displayRole}</p>
+                  <div className="my-2.5 border-t border-border" />
+                  {isDemo ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarOpen(false);
+                        exitDemo();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium text-text-muted hover:bg-surface-muted hover:text-text"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Exit Demo
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarOpen(false);
+                        void signOut();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium text-text-muted hover:bg-surface-muted hover:text-text"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign Out
+                    </button>
+                  )}
                 </div>
               )}
             </div>

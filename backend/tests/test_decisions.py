@@ -1,11 +1,14 @@
 """Tests for decision-memory retention and recall."""
 
 import asyncio
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, List
 
+from app.agent import llm_client
 from app.agent.schemas import DecisionAskRequest, DecisionRetainRequest
-from app.api import decisions
+from app.agent.schemas import ReflectRequest
+from app.api import decisions, reflect
 
 
 class FakeGateway:
@@ -158,3 +161,138 @@ def test_incident_recall_filters_decisions_by_service(monkeypatch: Any) -> None:
     )
 
     assert [entry.id for entry in recalled] == ["DEC-REPORTING"]
+
+
+def test_assistant_says_when_hindsight_has_no_relevant_memory(
+    monkeypatch: Any,
+) -> None:
+    gateway = FakeGateway()
+    monkeypatch.setattr(reflect, "HindsightGateway", lambda: gateway)
+    monkeypatch.setattr(
+        reflect,
+        "get_settings",
+        lambda: SimpleNamespace(hindsight_bank_id="shared-bank"),
+    )
+
+    class UnexpectedLLM:
+        async def generate(self, *_: Any, **__: Any) -> str:
+            raise AssertionError("LLM must not run without recalled memories")
+
+    monkeypatch.setattr(reflect, "LLMClient", UnexpectedLLM)
+    result = asyncio.run(
+        reflect.trigger_reflection(
+            ReflectRequest(question="Move reporting data to MongoDB")
+        )
+    )
+
+    assert result.grounded is False
+    assert result.citations == []
+    assert "couldn't find a relevant incident" in result.answer
+
+
+def test_assistant_does_not_answer_from_memories_without_incident_ids(
+    monkeypatch: Any,
+) -> None:
+    gateway = FakeGateway()
+    gateway.memories["incident"] = [
+        {
+            "id": "memory-without-reference",
+            "text": "A vaguely related service issue was discussed.",
+            "tags": ["incident"],
+            "metadata": {},
+        }
+    ]
+    monkeypatch.setattr(reflect, "HindsightGateway", lambda: gateway)
+    monkeypatch.setattr(
+        reflect,
+        "get_settings",
+        lambda: SimpleNamespace(hindsight_bank_id="shared-bank"),
+    )
+
+    class UnexpectedLLM:
+        async def generate(self, *_: Any, **__: Any) -> str:
+            raise AssertionError("LLM must not run without a linkable incident")
+
+    monkeypatch.setattr(reflect, "LLMClient", UnexpectedLLM)
+    result = asyncio.run(
+        reflect.trigger_reflection(
+            ReflectRequest(question="What happened before?")
+        )
+    )
+
+    assert result.grounded is False
+    assert result.citations == []
+    assert "doesn't include a linkable incident ID" in result.answer
+
+
+def test_assistant_cites_only_recalled_incident_ids(monkeypatch: Any) -> None:
+    gateway = FakeGateway()
+    gateway.memories["incident"] = [
+        {
+            "id": "memory-1",
+            "text": "INC-014: connection exhaustion resolved by routing through PgBouncer.",
+            "tags": ["incident"],
+            "metadata": {"incident_id": "INC-014"},
+        }
+    ]
+    monkeypatch.setattr(reflect, "HindsightGateway", lambda: gateway)
+    monkeypatch.setattr(
+        reflect,
+        "get_settings",
+        lambda: SimpleNamespace(hindsight_bank_id="shared-bank"),
+    )
+
+    class FakeLLM:
+        async def generate(self, *_: Any, **__: Any) -> str:
+            return "INC-014 was fixed with PgBouncer. INC-999 used a cache rewrite."
+
+    monkeypatch.setattr(reflect, "LLMClient", FakeLLM)
+    result = asyncio.run(
+        reflect.trigger_reflection(
+            ReflectRequest(question="What resolved the connection exhaustion?")
+        )
+    )
+
+    assert result.citations == ["INC-014"]
+    assert "INC-999" not in result.answer
+    assert result.grounded is True
+
+
+def test_groq_client_retries_with_configured_fallback_model(
+    monkeypatch: Any,
+) -> None:
+    called_models: List[str] = []
+
+    class FakeCompletions:
+        async def create(self, **kwargs: Any) -> Any:
+            model = kwargs["model"]
+            called_models.append(model)
+            if model == "primary-model":
+                raise RuntimeError("primary unavailable")
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(message=SimpleNamespace(content="Grounded answer"))
+                ]
+            )
+
+    class FakeGroq:
+        def __init__(self, **_: Any) -> None:
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    fake_module = ModuleType("groq")
+    setattr(fake_module, "AsyncGroq", FakeGroq)
+    monkeypatch.setitem(sys.modules, "groq", fake_module)
+    monkeypatch.setattr(
+        llm_client,
+        "get_settings",
+        lambda: SimpleNamespace(
+            groq_api_key="test-key",
+            llm_primary="primary-model",
+            llm_fallback="fallback-model",
+        ),
+    )
+
+    answer = asyncio.run(llm_client.LLMClient().generate("Question"))
+
+    assert answer == "Grounded answer"
+    assert called_models == ["primary-model", "fallback-model"]

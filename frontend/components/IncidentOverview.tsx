@@ -9,6 +9,7 @@ import {
   IncidentStatus,
 } from '@/lib/types';
 import { listIncidents, fireDemoAlert } from '@/lib/api';
+import { useDemoMode } from '@/components/demo-mode-context';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -38,6 +39,7 @@ export default function IncidentOverview({
   mode?: 'dashboard' | 'incidents';
 }) {
   const router = useRouter();
+  const { isDemo } = useDemoMode();
   const { success, error: toastError } = useToast();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,6 +50,9 @@ export default function IncidentOverview({
   const [serviceFilter, setServiceFilter] = useState('all');
   const [severityFilter, setSeverityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'severity'>('newest');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 6;
 
   useEffect(() => {
     async function loadData() {
@@ -137,8 +142,52 @@ export default function IncidentOverview({
       return matchSearch && matchService && matchSeverity && matchStatus;
     });
 
+  const sortedIncidents = [...filteredIncidents].sort((left, right) => {
+      if (sortOrder === 'severity') {
+        const severityValue = { sev1: 3, sev2: 2, sev3: 1 };
+        return severityValue[right.severity] - severityValue[left.severity] ||
+          right.opened_at.localeCompare(left.opened_at);
+      }
+      return sortOrder === 'newest'
+        ? right.opened_at.localeCompare(left.opened_at)
+        : left.opened_at.localeCompare(right.opened_at);
+    });
+
+  const pageCount = Math.max(1, Math.ceil(sortedIncidents.length / pageSize));
+  const pageIncidents = sortedIncidents.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
   // Stat metrics
   const openCount = incidents.filter((i) => i.status === 'open').length;
+  const resolvedIncidents = incidents.filter(
+    (incident) => incident.status === 'resolved' && incident.resolved_at
+  );
+  const resolutionTimes = resolvedIncidents
+    .map((incident) =>
+      Math.max(
+        0,
+        Math.round(
+          (new Date(incident.resolved_at || incident.opened_at).getTime() -
+            new Date(incident.opened_at).getTime()) /
+            60_000
+        )
+      )
+    )
+    .sort((left, right) => left - right);
+  const middleIndex = Math.floor(resolutionTimes.length / 2);
+  const medianResolutionMinutes = resolutionTimes.length
+    ? resolutionTimes.length % 2 === 0
+      ? Math.round((resolutionTimes[middleIndex - 1] + resolutionTimes[middleIndex]) / 2)
+      : resolutionTimes[middleIndex]
+    : 0;
+  const verifiedFixCount = resolvedIncidents.filter(
+    (incident) => incident.root_cause && incident.fix
+  ).length;
+  const verifiedFixRate = resolvedIncidents.length
+    ? Math.round((verifiedFixCount / resolvedIncidents.length) * 100)
+    : 0;
 
   const formatRelativeTime = (isoString: string) => {
     try {
@@ -209,8 +258,9 @@ export default function IncidentOverview({
 
   // Check if incident has precedent grounded in memory
   const hasPrecedent = (inc: Incident) => {
-    return ['INC-031', 'INC-001', 'INC-014', 'INC-019', 'INC-028'].includes(
-      inc.id
+    return (
+      ['INC-031', 'INC-001', 'INC-014', 'INC-019', 'INC-028'].includes(inc.id) ||
+      (inc.status === 'resolved' && Boolean(inc.root_cause))
     );
   };
 
@@ -227,6 +277,11 @@ export default function IncidentOverview({
               ? 'Your team’s current reliability picture, with memory close at hand.'
               : 'Every alert, triaged with what your team already knows.'}
           </p>
+          {isDemo && (
+            <p className="mt-2 text-xs text-memory">
+              Synthetic sample records · changes stay in this browser and reset with the demo.
+            </p>
+          )}
         </div>
         <Button
           variant="primary"
@@ -253,8 +308,8 @@ export default function IncidentOverview({
             </span>
             <span className="text-xs text-text-muted">active in triage</span>
           </div>
-          <p className="text-xs text-text-muted mt-1.5 flex items-center gap-1">
-            <span className="text-emerald-600 font-medium font-mono">↓ 2</span> vs yesterday
+          <p className="text-xs text-text-muted mt-1.5">
+            {incidents.length} tracked incidents across {services.length} services
           </p>
         </Card>
 
@@ -267,30 +322,30 @@ export default function IncidentOverview({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-semibold font-mono text-text">
-              18m
+              {loading ? <Skeleton width={45} height={28} /> : `${medianResolutionMinutes}m`}
             </span>
-            <span className="text-xs text-text-muted">p50 MTTR</span>
+            <span className="text-xs text-text-muted">p50 from resolved sample</span>
           </div>
-          <p className="text-xs text-text-muted mt-1.5 flex items-center gap-1">
-            <span className="text-emerald-600 font-medium font-mono">↓ 34%</span> with memory triage
+          <p className="text-xs text-text-muted mt-1.5">
+            {resolvedIncidents.length} resolved incident{resolvedIncidents.length === 1 ? '' : 's'}
           </p>
         </Card>
 
         <Card padding="md">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-text-muted">
-              Suggestions accepted
+              Verified fixes
             </span>
             <TrendingUp className="w-4 h-4 text-memory" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-semibold font-mono text-text">
-              88.4%
+              {loading ? <Skeleton width={55} height={28} /> : `${verifiedFixRate}%`}
             </span>
-            <span className="text-xs text-text-muted">on-call adoption</span>
+            <span className="text-xs text-text-muted">with cause and remediation</span>
           </div>
-          <p className="text-xs text-text-muted mt-1.5 flex items-center gap-1">
-            <span className="text-emerald-600 font-medium font-mono">↑ 6.1%</span> this sprint
+          <p className="text-xs text-text-muted mt-1.5">
+            {verifiedFixCount} of {resolvedIncidents.length} resolved incidents
           </p>
         </Card>
         <Card padding="md">
@@ -319,7 +374,10 @@ export default function IncidentOverview({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setCurrentPage(1);
+                setSearchQuery(e.target.value);
+              }}
               placeholder="Search by ID, title, signature..."
               className="w-full pl-9 pr-3 py-1.5 text-sm bg-surface-muted border border-border rounded-btn focus-visible:outline-2 focus-visible:outline-primary placeholder:text-text-muted"
             />
@@ -328,9 +386,25 @@ export default function IncidentOverview({
           {/* Select Filters */}
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Sort incidents"
+              value={sortOrder}
+              onChange={(event) => {
+                setCurrentPage(1);
+                setSortOrder(event.target.value as typeof sortOrder);
+              }}
+              className="px-2.5 py-1.5 text-xs font-medium bg-surface border border-border rounded-btn text-text focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="severity">Highest severity</option>
+            </select>
+            <select
               aria-label="Filter by service"
               value={serviceFilter}
-              onChange={(e) => setServiceFilter(e.target.value)}
+              onChange={(e) => {
+                setCurrentPage(1);
+                setServiceFilter(e.target.value);
+              }}
               className="px-2.5 py-1.5 text-xs font-medium bg-surface border border-border rounded-btn text-text focus-visible:outline-2 focus-visible:outline-primary"
             >
               <option value="all">All Services</option>
@@ -344,7 +418,10 @@ export default function IncidentOverview({
             <select
               aria-label="Filter by severity"
               value={severityFilter}
-              onChange={(e) => setSeverityFilter(e.target.value)}
+              onChange={(e) => {
+                setCurrentPage(1);
+                setSeverityFilter(e.target.value);
+              }}
               className="px-2.5 py-1.5 text-xs font-medium bg-surface border border-border rounded-btn text-text focus-visible:outline-2 focus-visible:outline-primary"
             >
               <option value="all">All Severities</option>
@@ -356,7 +433,10 @@ export default function IncidentOverview({
             <select
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setCurrentPage(1);
+                setStatusFilter(e.target.value);
+              }}
               className="px-2.5 py-1.5 text-xs font-medium bg-surface border border-border rounded-btn text-text focus-visible:outline-2 focus-visible:outline-primary"
             >
               <option value="all">All Statuses</option>
@@ -373,6 +453,7 @@ export default function IncidentOverview({
                 variant="ghost"
                 size="sm"
                 onClick={() => {
+                  setCurrentPage(1);
                   setSearchQuery('');
                   setServiceFilter('all');
                   setSeverityFilter('all');
@@ -448,6 +529,7 @@ export default function IncidentOverview({
                         variant="secondary"
                         size="sm"
                         onClick={() => {
+                          setCurrentPage(1);
                           setSearchQuery('');
                           setServiceFilter('all');
                           setSeverityFilter('all');
@@ -461,7 +543,7 @@ export default function IncidentOverview({
                 </td>
               </tr>
             ) : (
-              filteredIncidents.map((inc) => {
+              pageIncidents.map((inc) => {
                 const citedMemory = hasPrecedent(inc);
                 return (
                   <tr
@@ -548,6 +630,35 @@ export default function IncidentOverview({
           </tbody>
         </table>
       </Card>
+      {!loading && filteredIncidents.length > 0 && (
+        <div className="flex flex-col gap-3 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            Showing {(currentPage - 1) * pageSize + 1}–
+            {Math.min(currentPage * pageSize, filteredIncidents.length)} of {filteredIncidents.length} incidents
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+            >
+              Previous
+            </Button>
+            <span aria-live="polite">Page {currentPage} of {pageCount}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={currentPage >= pageCount}
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

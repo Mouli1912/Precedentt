@@ -143,6 +143,10 @@ export interface AskReflectResponse {
   grounded: boolean;
 }
 
+export interface AskReflectOptions {
+  incidentId?: string;
+}
+
 export interface ResolvePayload {
   root_cause: string;
   fix: string;

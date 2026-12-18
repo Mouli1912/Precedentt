@@ -166,6 +166,23 @@ class DecisionInsightsResponse(BaseModel):
     insights: str
 
 
+class ReflectRequest(BaseModel):
+    """Grounded assistant question, optionally scoped to a current incident."""
+
+    question: str
+    incident_id: Optional[str] = None
+
+
+class ReflectResponse(BaseModel):
+    """Answer grounded in recalled incident memories."""
+
+    question: str
+    answer: str
+    citations: List[str] = Field(default_factory=list)
+    confidence: Literal["high", "medium", "low"]
+    grounded: bool
+
+
 class TriageResult(BaseModel):
     """Complete triage result model."""
 

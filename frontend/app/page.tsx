@@ -1,5 +1,5 @@
-import IncidentOverview from '@/components/IncidentOverview';
+import { LandingPage } from '@/components/LandingPage';
 
-export default function DashboardPage() {
-  return <IncidentOverview mode="dashboard" />;
+export default function HomePage() {
+  return <LandingPage />;
 }

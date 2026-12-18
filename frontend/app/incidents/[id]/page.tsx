@@ -19,6 +19,7 @@ import {
   recallDecisionsForIncident,
   IS_MOCK_MODE,
 } from '@/lib/api';
+import { getDemoTimeline, isDemoMode } from '@/lib/demo-mode';
 import {
   MOCK_TRIAGE_MEMORY_ON,
   MOCK_TRIAGE_MEMORY_OFF,
@@ -49,6 +50,7 @@ import {
   ArrowLeft,
   Columns3,
   Flame,
+  MessageSquareText,
   ZapOff,
   Sparkles,
 } from 'lucide-react';
@@ -95,7 +97,7 @@ export default function IncidentViewPage({
         setIncident(inc);
 
         // Initial timeline
-        setTimelineEvents([...MOCK_TIMELINE]);
+        setTimelineEvents(isDemoMode() ? getDemoTimeline(incidentId) : [...MOCK_TIMELINE]);
 
         // Run triage first, then recall decisions so a memory recall failure doesn't hide triage.
         setIsTriaging(true);
@@ -147,7 +149,7 @@ export default function IncidentViewPage({
 
   // Live updates / Polling when not mock mode
   useEffect(() => {
-    if (IS_MOCK_MODE) return;
+    if (IS_MOCK_MODE || isDemoMode()) return;
 
     // SSE connection if supported, or polling fallback
     let eventSource: EventSource | null = null;
@@ -448,6 +450,14 @@ export default function IncidentViewPage({
 
         {/* Right: Controls (Memory Toggle, Compare Helper, Resolve Button) */}
         <div className="flex items-center gap-3">
+          <Link
+            href={`/chat?incident=${encodeURIComponent(incident.id)}`}
+            className="inline-flex items-center gap-1.5 rounded-btn border border-memory/25 bg-memory-soft px-2.5 py-1.5 text-xs font-medium text-memory transition-colors hover:border-memory/50"
+          >
+            <MessageSquareText className="h-3.5 w-3.5" />
+            Ask about this incident
+          </Link>
+
           {/* Compare Before/After Helper */}
           {hasToggledOnce && (
             <button
@@ -659,12 +669,17 @@ export default function IncidentViewPage({
         incident={incident}
         prefilledRootCause={
           acceptedHypothesis?.root_cause ||
-          triageResult?.hypotheses[0]?.root_cause ||
-          'HikariCP connection pool was capped at 20 while traffic surged.'
+          incident.root_cause ||
+          (incident.id === 'INC-031'
+            ? triageResult?.hypotheses[0]?.root_cause || ''
+            : '')
         }
         prefilledFix={
           acceptedHypothesis?.suggested_steps[1] ||
-          'Raised checkout DB pool max from 20 to 50 and verified in_use dropped below threshold.'
+          incident.fix ||
+          (incident.id === 'INC-031'
+            ? triageResult?.hypotheses[0]?.suggested_steps[1] || ''
+            : '')
         }
         prefilledFailedSteps={avoidItems.map((a) => a.step)}
         onResolve={handleResolve}
