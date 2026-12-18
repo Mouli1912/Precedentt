@@ -1,0 +1,379 @@
+.landing {
+  overflow-x: clip;
+  background: #fff;
+}
+
+.header {
+  width: 100%;
+}
+
+.headerInner {
+  width: 100%;
+  padding-inline: 16px;
+}
+
+.headerActions {
+  flex-shrink: 0;
+}
+
+.desktopNav {
+  gap: clamp(18px, 2.2vw, 36px);
+}
+
+.navLink {
+  position: relative;
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  color: #475569;
+  transition: color 180ms ease;
+}
+
+.navLink::after {
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d28d9, #2563eb);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 180ms ease;
+}
+
+.navLink:hover {
+  color: #5b21b6;
+}
+
+.navLink:hover::after,
+.navLink:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.mobileMenu {
+  padding-inline: 16px;
+}
+
+.hero {
+  isolation: isolate;
+  width: 100%;
+  padding: clamp(52px, 7vw, 96px) 16px clamp(64px, 8vw, 112px);
+  background: linear-gradient(135deg, #e0f2fe 0%, #f3f0ff 50%, #ede9fe 100%);
+}
+
+.hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 9% 12%, rgb(56 189 248 / 22%), transparent 34%),
+    radial-gradient(ellipse at 91% 87%, rgb(139 92 246 / 18%), transparent 36%);
+  content: "";
+  pointer-events: none;
+}
+
+.heroContent {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.heroArtwork {
+  position: absolute;
+  z-index: 0;
+  inset: -5% -3%;
+  width: 106%;
+  height: 110%;
+  object-fit: cover;
+  opacity: 0.075;
+  pointer-events: none;
+  animation: artwork-drift 28s ease-in-out infinite alternate;
+}
+
+.heroTitle {
+  max-width: 1540px;
+  margin-top: clamp(20px, 3vw, 34px);
+  font-size: clamp(2.65rem, 6.1vw, 6rem);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  animation: fade-up 650ms both;
+  animation-delay: 80ms;
+}
+
+.remember {
+  color: #6d28d9;
+  font-weight: 700;
+}
+
+.precedent {
+  position: relative;
+  display: inline-block;
+  background: linear-gradient(100deg, #6d28d9 8%, #1d4ed8 94%);
+  background-clip: text;
+  color: transparent;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.precedent::after {
+  position: absolute;
+  right: 4%;
+  bottom: 0.015em;
+  left: 3%;
+  height: 0.075em;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #7c3aed, #3b82f6);
+  content: "";
+  opacity: 0.56;
+  transform: rotate(-1.5deg);
+}
+
+.subtitle {
+  max-width: 810px;
+  margin-top: clamp(18px, 2.2vw, 27px);
+  font-size: clamp(1rem, 1.35vw, 1.2rem);
+  line-height: 1.7;
+  text-wrap: pretty;
+  animation: fade-up 650ms both;
+  animation-delay: 180ms;
+}
+
+.hindsight {
+  display: inline-flex;
+  margin-left: 0.45em;
+  padding: 0.1em 0.55em;
+  border: 1px solid #ddd6fe;
+  border-radius: 999px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-size: 0.86em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.heroActions {
+  flex-wrap: wrap;
+  margin-top: clamp(26px, 3.1vw, 40px);
+}
+
+.heroActions > :nth-child(1) {
+  animation: fade-up 650ms both;
+  animation-delay: 280ms;
+}
+
+.heroActions > :nth-child(2) {
+  animation: fade-up 650ms both;
+  animation-delay: 380ms;
+}
+
+.heroActions > :nth-child(3) {
+  animation: fade-up 650ms both;
+  animation-delay: 480ms;
+}
+
+.actionLink {
+  display: inline-flex;
+  min-width: 148px;
+}
+
+.heroButton {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  transition:
+    box-shadow 180ms ease,
+    transform 180ms ease,
+    background-color 180ms ease;
+}
+
+.heroButton:hover {
+  box-shadow: 0 10px 24px rgb(91 33 182 / 18%);
+  transform: translateY(-2px) scale(1.015);
+}
+
+.learnArrow {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 180ms ease;
+}
+
+.heroButton:hover .learnArrow {
+  transform: translateX(4px);
+}
+
+.workflowCard {
+  width: 100%;
+  text-align: left;
+  animation: fade-up 700ms both;
+  animation-delay: 400ms;
+  transition:
+    box-shadow 220ms ease,
+    transform 220ms ease;
+}
+
+.workflowCard:hover {
+  box-shadow: 0 24px 60px rgb(49 46 129 / 13%);
+  transform: translateY(-3px);
+}
+
+.workflowStep {
+  min-width: 0;
+  transition:
+    box-shadow 200ms ease,
+    transform 200ms ease;
+}
+
+.workflowStep:hover {
+  box-shadow: 0 14px 28px rgb(49 46 129 / 10%);
+  transform: translateY(-3px);
+}
+
+.sectionContent,
+.footerContent {
+  width: 100%;
+  padding-inline: 16px;
+}
+
+.sectionIntro {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.featureGrid,
+.stepsGrid {
+  width: 100%;
+}
+
+.liftCard {
+  min-width: 0;
+  transition:
+    box-shadow 220ms ease,
+    transform 220ms ease;
+}
+
+.liftCard:hover {
+  box-shadow: 0 18px 38px rgb(49 46 129 / 12%);
+  transform: translateY(-4px);
+}
+
+.aboutCard {
+  width: calc(100% - 32px);
+  margin-inline: 16px;
+}
+
+.footerContent {
+  max-width: none;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes artwork-drift {
+  from {
+    transform: translate3d(-0.4%, -0.5%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(0.5%, 0.6%, 0) scale(1.025);
+  }
+}
+
+@media (min-width: 640px) {
+  .headerInner,
+  .mobileMenu {
+    padding-inline: 32px;
+  }
+
+  .hero {
+    padding-inline: 32px;
+  }
+
+  .sectionContent,
+  .footerContent {
+    padding-inline: 32px;
+  }
+
+  .aboutCard {
+    width: calc(100% - 64px);
+    margin-inline: 32px;
+  }
+}
+
+@media (max-width: 639px) {
+  .heroActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actionLink {
+    width: 100%;
+  }
+
+  .heroButton {
+    min-height: 48px;
+  }
+
+  .heroTitle {
+    font-size: clamp(2.2rem, 11vw, 3.5rem);
+    line-height: 1.08;
+  }
+
+  .workflowCard {
+    padding: 20px;
+  }
+
+  .aboutCard {
+    width: calc(100% - 32px);
+    margin-inline: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .headerInner,
+  .mobileMenu {
+    padding-inline: clamp(48px, 4vw, 64px);
+  }
+
+  .hero {
+    padding-inline: clamp(48px, 4vw, 64px);
+  }
+
+  .heroContent {
+    max-width: 100%;
+  }
+
+  .heroTitle {
+    max-width: min(1540px, 100%);
+  }
+
+  .sectionContent,
+  .footerContent {
+    padding-inline: clamp(48px, 4vw, 64px);
+  }
+
+  .aboutCard {
+    width: calc(100% - clamp(96px, 8vw, 128px));
+    margin-inline: clamp(48px, 4vw, 64px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing *,
+  .landing *::before,
+  .landing *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
