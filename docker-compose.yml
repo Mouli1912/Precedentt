@@ -1,19 +1,52 @@
-version: '3.8'
-
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    volumes:
+      - precedent-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  precedent-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_HOST: postgres
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   precedent-web:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_USE_MOCK: "true"
-        NEXT_PUBLIC_API_URL: ""
+        NEXT_PUBLIC_USE_MOCK: "false"
+        NEXT_PUBLIC_API_URL: "http://localhost:8000"
     container_name: precedent_app
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - NEXT_PUBLIC_USE_MOCK=true
-      - NEXT_PUBLIC_API_URL=
+      - NEXT_PUBLIC_USE_MOCK=false
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - precedent-api
     restart: unless-stopped
+
+volumes:
+  precedent-postgres:

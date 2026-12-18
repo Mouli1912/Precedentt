@@ -19,11 +19,13 @@ import clsx from 'clsx';
 export interface MemoryPanelProps {
   precedents: Precedent[];
   highlightedId?: string | null;
+  canCorrect?: boolean;
 }
 
 export const MemoryPanel: React.FC<MemoryPanelProps> = ({
   precedents,
   highlightedId,
+  canCorrect = true,
 }) => {
   const { success, error } = useToast();
   const [correctedIds, setCorrectedIds] = useState<Record<string, boolean>>({});
@@ -162,7 +164,7 @@ export const MemoryPanel: React.FC<MemoryPanelProps> = ({
                       <AlertTriangle className="w-3.5 h-3.5" />
                       Marked as disputed / corrected
                     </span>
-                  ) : (
+                  ) : canCorrect ? (
                     <button
                       type="button"
                       onClick={() =>
@@ -175,6 +177,10 @@ export const MemoryPanel: React.FC<MemoryPanelProps> = ({
                       <MessageSquareX className="w-3.5 h-3.5" />
                       This memory is wrong
                     </button>
+                  ) : (
+                    <span className="text-[11px] font-mono text-text-muted">
+                      Correction restricted for current role
+                    </span>
                   )}
 
                   {/* Correction Popover */}

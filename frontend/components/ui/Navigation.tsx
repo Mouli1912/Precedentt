@@ -331,6 +331,15 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
               <p className="text-sm font-semibold text-text">{displayName}</p>
               <p className="text-xs text-text-muted">{displayEmail}</p>
               <div className="my-3 border-t border-border" />
+              {!isDemo && (
+                <Link
+                  href="/profile"
+                  onClick={() => setProfileOpen(false)}
+                  className="block rounded-md px-2 py-1.5 text-xs text-text-muted hover:bg-surface-muted"
+                >
+                  Profile
+                </Link>
+              )}
               {isDemo ? (
                 <button type="button" onClick={() => { setProfileOpen(false); exitDemo(); }} className="w-full rounded-md px-2 py-1.5 text-left text-xs text-text-muted hover:bg-surface-muted">
                   Exit Demo
@@ -499,6 +508,15 @@ export const Navigation: React.FC<NavigationProps> = ({ children }) => {
                   <p className="text-xs text-text-muted">{displayEmail}</p>
                   <p className="mt-1 text-xs text-text-muted">{displayRole}</p>
                   <div className="my-2.5 border-t border-border" />
+                  {!isDemo && (
+                    <Link
+                      href="/profile"
+                      onClick={() => setAvatarOpen(false)}
+                      className="block rounded-md px-2 py-1.5 text-xs text-text-muted hover:bg-surface-muted"
+                    >
+                      Profile
+                    </Link>
+                  )}
                   {isDemo ? (
                     <button
                       type="button"

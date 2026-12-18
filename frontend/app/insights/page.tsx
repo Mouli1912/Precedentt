@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { WeeklyBrief, AskReflectResponse } from '@/lib/types';
 import { getWeeklyBrief, askReflect } from '@/lib/api';
+import { useDemoMode } from '@/components/demo-mode-context';
+import { BackendErrorBanner } from '@/components/ui/BackendErrorBanner';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -22,28 +24,34 @@ import {
 
 export default function InsightsPage() {
   const { memory: toastMemory, error } = useToast();
+  const { isDemo } = useDemoMode();
   const [brief, setBrief] = useState<WeeklyBrief | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Reflection query state
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState<AskReflectResponse | null>(null);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        setLoading(true);
-        const data = await getWeeklyBrief();
-        setBrief(data);
-      } catch (err) {
-        console.error('Failed to load brief', err);
-      } finally {
-        setLoading(false);
-      }
+  const loadBrief = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      const data = await getWeeklyBrief();
+      setBrief(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load weekly brief';
+      setLoadError(msg);
+      setBrief(null);
+    } finally {
+      setLoading(false);
     }
-    load();
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadBrief());
+  }, [loadBrief, isDemo]);
 
   const handleAskMemory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,6 +86,8 @@ export default function InsightsPage() {
           {brief?.week_label || 'Weekly synthesis'} · Aggregated patterns, repeat vulnerabilities, and interactive institutional knowledge lookup.
         </p>
       </div>
+
+      {loadError && <BackendErrorBanner message={loadError} onRetry={loadBrief} />}
 
       {/* Interactive Reflect Query Card */}
       <Card
