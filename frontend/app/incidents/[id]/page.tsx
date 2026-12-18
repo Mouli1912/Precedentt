@@ -19,6 +19,7 @@ import {
   recallDecisionsForIncident,
   IS_MOCK_MODE,
 } from '@/lib/api';
+import { getDemoTimeline, isDemoMode } from '@/lib/demo-mode';
 import {
   MOCK_TRIAGE_MEMORY_ON,
   MOCK_TRIAGE_MEMORY_OFF,
@@ -39,6 +40,7 @@ import { Timeline } from '@/components/incident/Timeline';
 import { RedactedLogs } from '@/components/incident/RedactedLogs';
 import { ResolveDrawer } from '@/components/incident/ResolveDrawer';
 import { CompareModal } from '@/components/incident/CompareModal';
+import { IncidentDeployments } from '@/components/incident/IncidentDeployments';
 import {
   AlertCircle,
   AlertTriangle,
@@ -48,6 +50,7 @@ import {
   ArrowLeft,
   Columns3,
   Flame,
+  MessageSquareText,
   ZapOff,
   Sparkles,
 } from 'lucide-react';
@@ -94,28 +97,42 @@ export default function IncidentViewPage({
         setIncident(inc);
 
         // Initial timeline
-        setTimelineEvents([...MOCK_TIMELINE]);
+        setTimelineEvents(isDemoMode() ? getDemoTimeline(incidentId) : [...MOCK_TIMELINE]);
 
-        // Run initial triage with memory ON + recall related decisions for incident description
+        // Run triage first, then recall decisions so a memory recall failure doesn't hide triage.
         setIsTriaging(true);
-        const [result, recalledDecisions] = await Promise.all([
-          triage(incidentId, 'on'),
-          inc
-            ? recallDecisionsForIncident(`${inc.title} ${inc.signature}`, inc.service)
-            : Promise.resolve([]),
-        ]);
+        const result = await triage(incidentId, 'on');
         if (!isMounted) return;
         setTriageResult(result);
-        setRelatedDecisions(
-          recalledDecisions.length > 0
-            ? recalledDecisions
-            : result.related_decisions || []
-        );
+        setRelatedDecisions(result.related_decisions || []);
+        if (inc) {
+          try {
+            const recalledDecisions = await recallDecisionsForIncident(
+              `${inc.title} ${inc.signature}`,
+              inc.service
+            );
+            if (!isMounted) return;
+            setRelatedDecisions(
+              recalledDecisions.length > 0
+                ? recalledDecisions
+                : result.related_decisions || []
+            );
+          } catch (recallError) {
+            const message = recallError instanceof Error
+              ? recallError.message
+              : 'Unable to recall related decisions.';
+            error('Decision Memory Unavailable', message);
+          }
+        }
         if (result.hypotheses.length > 0) {
           setAvoidItems(result.hypotheses[0].avoid || []);
         }
       } catch (err) {
         console.error('Failed to load incident data', err);
+        error(
+          'Incident Load Failed',
+          err instanceof Error ? err.message : 'Failed to load incident data.'
+        );
       } finally {
         if (isMounted) {
           setLoadingIncident(false);
@@ -128,11 +145,11 @@ export default function IncidentViewPage({
     return () => {
       isMounted = false;
     };
-  }, [incidentId]);
+  }, [error, incidentId]);
 
   // Live updates / Polling when not mock mode
   useEffect(() => {
-    if (IS_MOCK_MODE) return;
+    if (IS_MOCK_MODE || isDemoMode()) return;
 
     // SSE connection if supported, or polling fallback
     let eventSource: EventSource | null = null;
@@ -177,20 +194,30 @@ export default function IncidentViewPage({
       setTriageResult(result);
 
       if (enabled) {
-        const recalledDecisions = incident
-          ? await recallDecisionsForIncident(
+        setRelatedDecisions(result.related_decisions || []);
+        if (incident) {
+          try {
+            const recalledDecisions = await recallDecisionsForIncident(
               `${incident.title} ${incident.signature}`,
               incident.service
-            )
-          : [];
-        setRelatedDecisions(
-          recalledDecisions.length > 0
-            ? recalledDecisions
-            : result.related_decisions || []
-        );
+            );
+            setRelatedDecisions(
+              recalledDecisions.length > 0
+                ? recalledDecisions
+                : result.related_decisions || []
+            );
+          } catch (recallError) {
+            error(
+              'Decision Memory Unavailable',
+              recallError instanceof Error
+                ? recallError.message
+                : 'Unable to recall related decisions.'
+            );
+          }
+        }
         toastMemory(
           'Memory Triage Active',
-          'Recalled 2 historical precedents with 96% match.'
+          'Incident history and related decision memory are enabled.'
         );
         if (result.hypotheses.length > 0) {
           setAvoidItems(result.hypotheses[0].avoid || []);
@@ -298,11 +325,25 @@ export default function IncidentViewPage({
         id: `evt-${Date.now()}`,
         at: timeStr,
         kind: 'resolution',
-        text: `Incident ${incident.id} marked RESOLVED. Root cause & fix permanently indexed in Precedent memory.`,
+        text: res.decision_memory_saved
+          ? `Incident ${incident.id} resolved; its decision, rationale, and outcome were saved to shared memory.`
+          : `Incident ${incident.id} resolved.`,
       },
     ]);
 
-    success('Saved', "This incident is now part of your team's memory.");
+    if (res.decision_memory_error) {
+      error(
+        'Incident Resolved; Decision Memory Failed',
+        res.decision_memory_error
+      );
+    } else {
+      success(
+        'Saved',
+        res.decision_memory_saved
+          ? "This incident and its decision are now part of your team's memory."
+          : 'Incident resolved without saving a decision memory.'
+      );
+    }
   };
 
   const getSeverityBadge = (sev: Incident['severity']) => {
@@ -379,13 +420,13 @@ export default function IncidentViewPage({
   return (
     <div className="space-y-6 pb-12">
       {/* 1. Sticky Header Bar */}
-      <div className="sticky top-14 z-30 -mx-6 px-6 py-3.5 bg-surface/95 backdrop-blur-xs border-b border-border shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="sticky top-16 z-20 -mx-6 px-6 py-3.5 bg-surface/95 backdrop-blur-xs border-b border-border shadow-xs flex flex-wrap items-center justify-between gap-4">
         {/* Left: Nav back + Incident Identity */}
         <div className="flex items-center gap-3 flex-wrap">
           <Link
-            href="/"
+            href="/incidents"
             className="p-1.5 rounded-btn text-text-muted hover:text-text hover:bg-surface-muted transition-colors focus-visible:outline-2 focus-visible:outline-primary"
-            aria-label="Back to incidents list"
+            aria-label="Back to incidents"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -409,6 +450,14 @@ export default function IncidentViewPage({
 
         {/* Right: Controls (Memory Toggle, Compare Helper, Resolve Button) */}
         <div className="flex items-center gap-3">
+          <Link
+            href={`/chat?incident=${encodeURIComponent(incident.id)}`}
+            className="inline-flex items-center gap-1.5 rounded-btn border border-memory/25 bg-memory-soft px-2.5 py-1.5 text-xs font-medium text-memory transition-colors hover:border-memory/50"
+          >
+            <MessageSquareText className="h-3.5 w-3.5" />
+            Ask about this incident
+          </Link>
+
           {/* Compare Before/After Helper */}
           {hasToggledOnce && (
             <button
@@ -520,6 +569,8 @@ export default function IncidentViewPage({
             </div>
           )}
 
+          <IncidentDeployments service={incident.service} />
+
           {/* Timeline */}
           <Timeline events={timelineEvents} />
         </div>
@@ -618,12 +669,17 @@ export default function IncidentViewPage({
         incident={incident}
         prefilledRootCause={
           acceptedHypothesis?.root_cause ||
-          triageResult?.hypotheses[0]?.root_cause ||
-          'HikariCP connection pool was capped at 20 while traffic surged.'
+          incident.root_cause ||
+          (incident.id === 'INC-031'
+            ? triageResult?.hypotheses[0]?.root_cause || ''
+            : '')
         }
         prefilledFix={
           acceptedHypothesis?.suggested_steps[1] ||
-          'Raised checkout DB pool max from 20 to 50 and verified in_use dropped below threshold.'
+          incident.fix ||
+          (incident.id === 'INC-031'
+            ? triageResult?.hypotheses[0]?.suggested_steps[1] || ''
+            : '')
         }
         prefilledFailedSteps={avoidItems.map((a) => a.step)}
         onResolve={handleResolve}

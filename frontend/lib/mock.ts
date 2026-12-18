@@ -599,6 +599,21 @@ export const MOCK_DECISIONS: DecisionRecord[] = [
   },
 ];
 
+const PROPOSAL_STOP_WORDS = new Set([
+  'and', 'are', 'before', 'change', 'could', 'from', 'have', 'into',
+  'lets', 'move', 'should', 'team', 'that', 'the', 'their', 'this',
+  'with', 'would', 'your',
+]);
+
+function hasMeaningfulTermOverlap(left: string, right: string): boolean {
+  const terms = (value: string) =>
+    value
+      .split(/[^a-z0-9]+/)
+      .filter((term) => term.length >= 4 && !PROPOSAL_STOP_WORDS.has(term));
+  const rightTerms = new Set(terms(right));
+  return terms(left).some((term) => rightTerms.has(term));
+}
+
 export function evaluateMockProposal(
   proposal: string,
   service: string,
@@ -608,9 +623,17 @@ export function evaluateMockProposal(
   const svc = service.toLowerCase();
 
   const matchingDecisions = decisions.filter((d) => {
-    const text = `${d.title} ${d.decision} ${d.reason} ${d.tags.join(' ')}`.toLowerCase();
+    const text = [
+      d.title,
+      d.decision,
+      d.context || '',
+      d.reason,
+      ...(d.options_rejected || []),
+      ...d.tags,
+    ].join(' ').toLowerCase();
     const serviceMatch = svc === 'all' || d.service.toLowerCase() === svc;
     const keywordMatch =
+      hasMeaningfulTermOverlap(q, text) ||
       (q.includes('restart') && text.includes('restart')) ||
       (q.includes('pool') && text.includes('pool')) ||
       (q.includes('pgbouncer') && text.includes('pgbouncer')) ||
@@ -631,6 +654,7 @@ export function evaluateMockProposal(
     const text = `${inc.title} ${inc.signature} ${inc.root_cause || ''} ${inc.fix || ''}`.toLowerCase();
     const serviceMatch = svc === 'all' || inc.service.toLowerCase() === svc;
     const keywordMatch =
+      hasMeaningfulTermOverlap(q, text) ||
       (q.includes('restart') && (text.includes('pool') || text.includes('connection'))) ||
       (q.includes('pool') && text.includes('pool')) ||
       (q.includes('rds') && text.includes('connection')) ||

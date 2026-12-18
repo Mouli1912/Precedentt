@@ -62,7 +62,7 @@ export const DecisionsContextPanel: React.FC<DecisionsContextPanelProps> = ({
         </div>
 
         <Link
-          href="/decisions"
+          href="/decision-memory"
           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
         >
           <span>Open Decision Memory</span>

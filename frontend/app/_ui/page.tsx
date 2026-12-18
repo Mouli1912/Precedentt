@@ -23,7 +23,7 @@ export default function UITestPage() {
   const { success, warning, error, memory } = useToast();
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
+    <div className="w-full space-y-8">
       <div>
         <h1 className="text-2xl font-semibold text-text tracking-tight">
           UI Primitives Showcase

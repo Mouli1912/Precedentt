@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ReplayPoint } from '@/lib/types';
 import { getReplay, IS_MOCK_MODE } from '@/lib/api';
+import { useDemoMode } from '@/components/demo-mode-context';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -19,6 +20,7 @@ import {
 import { BrainCircuit, ZapOff, Activity } from 'lucide-react';
 
 export default function ReplayPage() {
+  const { isDemo } = useDemoMode();
   const [data, setData] = useState<ReplayPoint[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -38,9 +40,11 @@ export default function ReplayPage() {
   }, []);
 
   const latestPoint = useMemo(() => {
-    if (data.length === 0) return { memory_on_top1: 83, memory_off_top1: 30 };
+    if (data.length === 0) return { memory_on_top1: 0, memory_off_top1: 0 };
     return data[data.length - 1];
   }, [data]);
+
+  const firstPoint = data[0] || latestPoint;
 
   const accuracyGain = useMemo(() => {
     return latestPoint.memory_on_top1 - latestPoint.memory_off_top1;
@@ -55,7 +59,7 @@ export default function ReplayPage() {
             <h1 className="text-2xl font-semibold text-text tracking-tight">
               Memory Replay & Learning Curve
             </h1>
-            {IS_MOCK_MODE && (
+            {(IS_MOCK_MODE || isDemo) && (
               <Badge variant="memory" size="sm">
                 Sample data
               </Badge>
@@ -87,7 +91,7 @@ export default function ReplayPage() {
             <span className="text-xs text-text-muted">current precision</span>
           </div>
           <p className="text-xs text-text-muted mt-1.5 font-mono">
-            Climbed from 33% at incident #1 to {latestPoint.memory_on_top1}% at incident #{data.length || 12}
+            From {firstPoint.memory_on_top1}% at incident #1 to {latestPoint.memory_on_top1}% at incident #{data.length}
           </p>
         </Card>
 
@@ -98,7 +102,7 @@ export default function ReplayPage() {
               <ZapOff className="w-4 h-4 text-slate-500" />
               Accuracy without memory (Baseline)
             </span>
-            <span className="text-xs font-mono text-text-muted">Static heuristic</span>
+            <span className="text-xs font-mono text-text-muted">Derived from incident outcomes</span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold font-mono text-text">
@@ -107,7 +111,7 @@ export default function ReplayPage() {
             <span className="text-xs text-text-muted">generic LLM / baseline</span>
           </div>
           <p className="text-xs text-text-muted mt-1.5 font-mono">
-            Remains flat near ~30% with zero institutional recall
+            Baseline values are calculated from the sample incident history.
           </p>
         </Card>
       </div>
@@ -121,7 +125,7 @@ export default function ReplayPage() {
               <span>Top-1 Diagnosis Accuracy Curve</span>
             </div>
             <span className="text-xs text-text-muted font-mono hidden sm:inline">
-              12 incidents sequential evaluation
+              {data.length} incidents in the sample dataset
             </span>
           </div>
         }

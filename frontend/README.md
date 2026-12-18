@@ -96,6 +96,14 @@ The application supports standalone demo mode out of the box with zero external 
   4. **Feedback & Avoid Updates**: Marking a step as failed instantly injects it into the Avoid List and incident timeline.
   5. **Resolution Flow**: Pre-filled drawer submitting incident data to institutional memory.
 
+### Explicit Explore Demo session
+
+With the web app running, open `http://localhost:3000/login` and select **Explore Demo**. The browser session enables a separate synthetic dataset for every existing module, including incident search/filter/sort/pagination, triage and resolution, decision memory, deploy simulations, insights, and replay analytics. Analytics and charts are derived from those sample records.
+
+The demo data is stored under its own `precedent-demo-data-v1` local-storage key and never reuses the normal mock decision store. API functions check the session marker before making HTTP requests, so demo actions remain local even if an API URL is configured. **Reset** restores seed records and reloads the dashboard; **Exit Demo** removes the marker and all persisted demo changes. Demo state is therefore available across pages in one browser until reset or exit.
+
+The repository does not currently have a real login/authentication flow. `/login` only offers the demo entry and a link back to the existing workspace.
+
 ---
 
 ## Development & Build Verification

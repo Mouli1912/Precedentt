@@ -12,7 +12,40 @@ class LLMClient:
 
     async def generate(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         """Generate response from Groq API with retries and fallback."""
-        pass
+        settings = get_settings()
+        if not settings.groq_api_key:
+            raise RuntimeError("GROQ_API_KEY is not configured.")
+
+        from groq import AsyncGroq
+
+        client = AsyncGroq(api_key=settings.groq_api_key)
+        models = list(dict.fromkeys([settings.llm_primary, settings.llm_fallback]))
+        last_error: Optional[Exception] = None
+
+        for model in models:
+            try:
+                response = await client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": system_prompt or "Answer using only the supplied context.",
+                        },
+                        {"role": "user", "content": prompt},
+                    ],
+                    temperature=0.1,
+                    max_tokens=800,
+                )
+                answer = response.choices[0].message.content
+                if not answer or not answer.strip():
+                    raise ValueError(f"Groq model {model} returned an empty answer.")
+                return answer.strip()
+            except Exception as exc:
+                last_error = exc
+
+        raise RuntimeError(
+            f"Groq primary and fallback models failed: {last_error}"
+        ) from last_error
 
 
 def _extract_json_object(raw_text: str) -> Dict[str, Any]:
