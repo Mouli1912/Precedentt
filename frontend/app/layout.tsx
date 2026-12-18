@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Navigation } from '@/components/ui/Navigation';
+import { AppShell } from '@/components/ui/AppShell';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AppProvider } from '@/lib/app-context';
 
@@ -20,10 +20,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-bg text-text font-sans selection:bg-primary-soft selection:text-primary">
         <AppProvider>
           <ToastProvider>
-            <Navigation />
-            <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-6">
-              {children}
-            </main>
+            <AppShell>{children}</AppShell>
           </ToastProvider>
         </AppProvider>
       </body>

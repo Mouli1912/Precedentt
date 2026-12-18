@@ -16,8 +16,6 @@ flowchart LR
     DEC --> UI
 
     INC["Incident capture / triage<br/>planned integration"] -. retain + recall .-> GW
-```
-
 The `HindsightGateway` is the backend's single client boundary for Hindsight. The decision API uses it today. Incident capture, resolution, and triage are represented in the product/demo, but the corresponding backend routes are not implemented yet; the dotted path is the intended integration, not a live endpoint.
 
 ## Exactly how Hindsight is used

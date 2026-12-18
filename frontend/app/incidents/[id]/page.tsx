@@ -356,7 +356,7 @@ export default function IncidentViewPage({
     return (
       <div className="space-y-4">
         <Link
-          href="/"
+          href="/incidents"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-text"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -396,7 +396,7 @@ export default function IncidentViewPage({
         {/* Left: Nav back + Incident Identity */}
         <div className="flex items-center gap-3 flex-wrap">
           <Link
-            href="/"
+            href="/incidents"
             className="p-1.5 rounded-btn text-text-muted hover:text-text hover:bg-surface-muted transition-colors focus-visible:outline-2 focus-visible:outline-primary"
             aria-label="Back to incidents list"
           >

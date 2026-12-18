@@ -79,11 +79,80 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-/* Subtle transitions respecting prefers-reduced-motion */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Subtle transitions & landing animations respecting prefers-reduced-motion */
+@keyframes precedentFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes precedentFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes precedentPulseGlow {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes precedentDashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .transition-subtle {
     transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
   }
+  .animate-fade-up {
+    animation: precedentFadeUp 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .animate-fade-up-delay-1 {
+    animation: precedentFadeUp 650ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+  }
+  .animate-fade-up-delay-2 {
+    animation: precedentFadeUp 650ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+  }
+  .animate-fade-up-delay-3 {
+    animation: precedentFadeUp 650ms cubic-bezier(0.22, 1, 0.36, 1) 330ms both;
+  }
+  .animate-float-slow {
+    animation: precedentFloat 6s ease-in-out infinite;
+  }
+  .animate-float-slower {
+    animation: precedentFloat 8.5s ease-in-out infinite 1s;
+  }
+  .animate-pulse-glow {
+    animation: precedentPulseGlow 4.5s ease-in-out infinite;
+  }
+  .animate-dash-flow {
+    animation: precedentDashFlow 2.4s linear infinite;
+  }
+}
+
+.font-serif-display {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
 }
 
 @media print {

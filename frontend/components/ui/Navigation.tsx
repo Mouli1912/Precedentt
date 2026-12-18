@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/Toast';
 import { logOut } from '@/lib/api';
 
 const navItems = [
-  { label: 'Incidents', href: '/' },
+  { label: 'Incidents', href: '/incidents' },
   { label: 'Deploys', href: '/deploys' },
   { label: 'Decisions', href: '/decisions' },
   { label: 'Insights', href: '/insights' },
@@ -28,8 +28,8 @@ export const Navigation: React.FC = () => {
   const { info, memory: toastMemory, error: toastError } = useToast();
 
   const isActive = (href: string) => {
-    if (href === '/') {
-      return pathname === '/' || pathname.startsWith('/incidents');
+    if (href === '/incidents') {
+      return pathname.startsWith('/incidents');
     }
     return pathname.startsWith(href);
   };
