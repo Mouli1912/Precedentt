@@ -19,6 +19,10 @@ def _setup_test_client(tmp_path: Any, monkeypatch: Any, **env_overrides: str) ->
     monkeypatch.setenv("AUTH_ENFORCE_API", "true")
     monkeypatch.setenv("AUTH_REQUIRE_EMAIL_VERIFICATION", "false")
     monkeypatch.setenv("AUTH_DEV_EXPOSE_RESET_TOKEN", "true")
+    monkeypatch.setenv("AUTH_ALLOW_SELF_REGISTRATION", "false")
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     for key, val in env_overrides.items():
         monkeypatch.setenv(key, val)
     get_settings.cache_clear()

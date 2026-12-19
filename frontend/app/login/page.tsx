@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,6 +9,7 @@ import {
   Building2,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Mail,
   TrendingUp,
@@ -27,10 +28,19 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('registered') === '1') {
+      setSuccessMsg('Account created successfully. Please sign in to continue.');
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setSuccessMsg(null);
     setSubmitting(true);
     try {
       const session = await loginEmployee({
@@ -38,6 +48,7 @@ export default function LoginPage() {
         password,
         remember_me: rememberMe,
       });
+      setSuccessMsg('Signed in successfully. Redirecting to dashboard...');
       setEmployeeSession(session.employee);
       const params = new URLSearchParams(window.location.search);
       const nextPath = params.get('next');
@@ -93,6 +104,15 @@ export default function LoginPage() {
                 className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
               >
                 {errorMsg}
+              </div>
+            )}
+
+            {successMsg && !errorMsg && (
+              <div
+                role="status"
+                className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700"
+              >
+                {successMsg}
               </div>
             )}
 
@@ -180,7 +200,11 @@ export default function LoginPage() {
                 disabled={submitting}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#6528F5] px-4 text-sm font-semibold text-[#FFFFFF] shadow-sm transition-all hover:bg-[#551EE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6528F5] disabled:cursor-not-allowed disabled:opacity-65"
               >
-                <Lock className="h-4 w-4" />
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Lock className="h-4 w-4" />
+                )}
                 <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
               </button>
             </form>

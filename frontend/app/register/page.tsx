@@ -146,15 +146,14 @@ export default function RegisterPage() {
 
               <div>
                 <label htmlFor="reg-emp-id" className="block text-xs font-semibold text-slate-700">
-                  Employee ID
+                  Employee ID <span className="font-normal text-slate-400">(optional)</span>
                 </label>
                 <input
                   id="reg-emp-id"
                   type="text"
-                  required
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
-                  placeholder="EMP-1042"
+                  placeholder="EMP-1042 (auto-generated if blank)"
                   className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
                 />
               </div>

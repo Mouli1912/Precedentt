@@ -73,7 +73,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     await logoutEmployee();
     setEmployee(null);
-    router.replace('/');
+    router.replace('/login');
   }, [router]);
 
   useEffect(() => {

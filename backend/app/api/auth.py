@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import re
+import secrets
 import sqlite3
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
+import httpx
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
@@ -19,7 +21,12 @@ from app.core.security import (
     verify_password,
 )
 from app.db.models import AuthenticatedUser
-from app.db.session import get_db_session
+from app.db.session import (
+    get_db_session,
+    get_supabase_auth,
+    get_supabase_client,
+    is_supabase_configured,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -45,15 +52,15 @@ class EmployeeProfileOut(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    """Restricted employee registration payload."""
+    """Employee registration payload."""
 
     full_name: str = Field(..., min_length=2, max_length=120)
-    employee_id: str = Field(..., min_length=5, max_length=32)
+    employee_id: str = Field(default="", max_length=32)
     official_email: str = Field(..., min_length=5, max_length=255)
     phone_number: str = Field(default="", max_length=32)
-    department: str = Field(..., min_length=2, max_length=80)
-    designation: str = Field(..., min_length=2, max_length=80)
-    team: str = Field(..., min_length=2, max_length=80)
+    department: str = Field(default="Engineering", min_length=1, max_length=80)
+    designation: str = Field(default="Employee", min_length=1, max_length=80)
+    team: str = Field(default="Core", min_length=1, max_length=80)
     password: str = Field(..., min_length=8, max_length=128)
     confirm_password: str = Field(..., min_length=8, max_length=128)
     invite_code: str = Field(default="", max_length=128)
@@ -170,7 +177,58 @@ def _to_profile_out(user: AuthenticatedUser) -> EmployeeProfileOut:
     )
 
 
+def _supabase_user_to_auth_user(sb_user: Dict[str, Any], access_token: str) -> Optional[AuthenticatedUser]:
+    """Resolve an AuthenticatedUser from Supabase Auth user + RLS-scoped employees table."""
+    auth_uid = str(sb_user.get("id", ""))
+    email = str(sb_user.get("email", "")).lower()
+    meta = sb_user.get("user_metadata") or {}
+
+    emp_row: Optional[Dict[str, Any]] = None
+    sb_rls = get_supabase_client(user_token=access_token)
+    if sb_rls and auth_uid:
+        try:
+            rows = sb_rls.select("employees", {"select": "*", "auth_user_id": f"eq.{auth_uid}", "limit": "1"})
+            if rows:
+                emp_row = rows[0]
+        except Exception:
+            emp_row = None
+
+    emp_status = str((emp_row or {}).get("employment_status", "active"))
+    if emp_status != "active":
+        return None
+
+    return AuthenticatedUser(
+        user_id=int((emp_row or {}).get("id") or 1),
+        employee_pk=int((emp_row or {}).get("id") or 1),
+        employee_id=str((emp_row or {}).get("employee_id") or meta.get("employee_id") or "EMP-0000"),
+        email=str((emp_row or {}).get("official_email") or email),
+        full_name=str((emp_row or {}).get("full_name") or meta.get("full_name") or email.split("@")[0]),
+        phone_number=str((emp_row or {}).get("phone_number") or meta.get("phone_number") or ""),
+        department=str((emp_row or {}).get("department") or meta.get("department") or "Engineering"),
+        designation=str((emp_row or {}).get("designation") or meta.get("designation") or "Employee"),
+        team=str((emp_row or {}).get("team") or meta.get("team") or "Core"),
+        employment_status=emp_status,
+        account_status="active",
+        email_verified=bool(sb_user.get("email_confirmed_at") or sb_user.get("confirmed_at") or True),
+        role_id=4,
+        role_name=str(meta.get("role") or "Employee"),
+        permissions='["incidents:all","decisions:all","profile:self"]',
+    )
+
+
 def _load_user_by_session_token(db: sqlite3.Connection, raw_token: str) -> Optional[AuthenticatedUser]:
+    if is_supabase_configured():
+        sb_auth = get_supabase_auth()
+        if not sb_auth:
+            return None
+        try:
+            sb_user = sb_auth.get_user(raw_token)
+        except Exception:
+            return None
+        if not sb_user:
+            return None
+        return _supabase_user_to_auth_user(sb_user, raw_token)
+
     token_digest = hash_token(raw_token)
     row = db.execute(
         """
@@ -292,7 +350,8 @@ def register_employee(
 
     settings = get_settings()
     normalized_email = payload.official_email.strip().lower()
-    normalized_emp_id = payload.employee_id.strip().upper()
+    raw_emp_id = payload.employee_id.strip().upper()
+    normalized_emp_id = raw_emp_id or f"EMP-{secrets.token_hex(3).upper()}"
 
     if payload.password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="Passwords do not match.")
@@ -302,6 +361,90 @@ def register_employee(
         raise HTTPException(
             status_code=400,
             detail="Employee ID must follow the format EMP-XXXX (e.g., EMP-1042).",
+        )
+
+    department = payload.department.strip() or "Engineering"
+    designation = payload.designation.strip() or "Employee"
+    team = payload.team.strip() or "Core"
+
+    if is_supabase_configured():
+        sb_auth = get_supabase_auth()
+        sb_admin = get_supabase_client(use_service_role=True)
+        if not sb_auth:
+            raise HTTPException(status_code=500, detail="Supabase Auth is not configured.")
+
+        if sb_admin:
+            existing = sb_admin.select(
+                "employees",
+                {
+                    "select": "id",
+                    "or": f"(employee_id.eq.{normalized_emp_id},official_email.ilike.{normalized_email})",
+                    "limit": "1",
+                },
+            )
+            if existing:
+                raise HTTPException(status_code=409, detail="An account for this employee already exists.")
+
+        require_verify = settings.auth_require_email_verification
+        meta = {
+            "full_name": payload.full_name.strip(),
+            "employee_id": normalized_emp_id,
+            "phone_number": payload.phone_number.strip(),
+            "department": department,
+            "designation": designation,
+            "team": team,
+            "role": "Employee",
+        }
+        try:
+            sb_user = sb_auth.sign_up(
+                email=normalized_email,
+                password=payload.password,
+                metadata=meta,
+                auto_confirm=not require_verify,
+            )
+        except httpx.HTTPStatusError as exc:
+            detail_msg = "Registration failed."
+            try:
+                err_body = exc.response.json()
+                detail_msg = err_body.get("msg") or err_body.get("error_description") or err_body.get("message") or detail_msg
+            except Exception:
+                pass
+            if exc.response.status_code in (409, 422) or "already" in detail_msg.lower():
+                raise HTTPException(status_code=409, detail="An account for this employee already exists.")
+            raise HTTPException(status_code=400, detail=detail_msg)
+
+        auth_uid = str(sb_user.get("id", ""))
+        if sb_admin and auth_uid:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            try:
+                sb_admin.insert(
+                    "employees",
+                    {
+                        "auth_user_id": auth_uid,
+                        "employee_id": normalized_emp_id,
+                        "full_name": payload.full_name.strip(),
+                        "official_email": normalized_email,
+                        "phone_number": payload.phone_number.strip(),
+                        "department": department,
+                        "designation": designation,
+                        "team": team,
+                        "employment_status": "active",
+                        "created_at": now_iso,
+                        "updated_at": now_iso,
+                    },
+                )
+            except Exception:
+                pass
+
+        return RegisterResponse(
+            message=(
+                "Account created. Please verify your official email before signing in."
+                if require_verify
+                else "Employee account created successfully. You can now sign in."
+            ),
+            requires_email_verification=require_verify,
+            employee_id=normalized_emp_id,
+            verification_token=None,
         )
 
     # Check existing user account first to prevent duplicate registration
@@ -340,7 +483,7 @@ def register_employee(
             elif not payload.invite_code or hash_token(payload.invite_code.strip()) != str(invite_row["invite_code_hash"]):
                 invite_row = None
 
-    if not emp_row and not invite_row:
+    if not emp_row and not invite_row and not settings.auth_allow_self_registration:
         log_auth_audit(db, "register_unauthorized", employee_id=normalized_emp_id, ip_address=ip)
         raise HTTPException(
             status_code=403,
@@ -355,7 +498,7 @@ def register_employee(
         )
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    if not emp_row and invite_row:
+    if not emp_row:
         cursor = db.execute(
             """
             INSERT INTO employees (
@@ -368,16 +511,20 @@ def register_employee(
                 payload.full_name.strip(),
                 normalized_email,
                 payload.phone_number.strip(),
-                payload.department.strip(),
-                payload.designation.strip(),
-                payload.team.strip(),
+                department,
+                designation,
+                team,
                 now_iso,
                 now_iso,
             ),
         )
         employee_pk = int(cursor.lastrowid)
-        role_id = int(invite_row["role_id"])
-        db.execute("UPDATE employee_invitations SET used = 1 WHERE id = ?", (int(invite_row["id"]),))
+        if invite_row:
+            role_id = int(invite_row["role_id"])
+            db.execute("UPDATE employee_invitations SET used = 1 WHERE id = ?", (int(invite_row["id"]),))
+        else:
+            role_row = db.execute("SELECT id FROM roles WHERE role_name = 'Employee'").fetchone()
+            role_id = int(role_row["id"])
     else:
         employee_pk = int(emp_row["id"])
         # Always assign least-privilege Employee role on self-registration
@@ -495,6 +642,54 @@ def login_employee(
     identifier = payload.identifier.strip()
     rate_key = f"login:{identifier.lower()}"
     rate_limiter.check_rate_limit(rate_key, max_attempts=20, window_seconds=300)
+
+    if is_supabase_configured():
+        sb_auth = get_supabase_auth()
+        if not sb_auth:
+            raise HTTPException(status_code=500, detail="Supabase Auth is not configured.")
+
+        login_email = identifier.lower()
+        if "@" not in login_email:
+            sb_admin = get_supabase_client(use_service_role=True)
+            if sb_admin:
+                emp_rows = sb_admin.select(
+                    "employees",
+                    {"select": "official_email", "employee_id": f"eq.{identifier.upper()}", "limit": "1"},
+                )
+                if emp_rows:
+                    login_email = str(emp_rows[0]["official_email"]).lower()
+
+        try:
+            token_data = sb_auth.sign_in_with_password(login_email, payload.password)
+        except httpx.HTTPStatusError as exc:
+            rate_limiter.record_failure(identifier.lower())
+            detail_msg = "Invalid employee credentials."
+            try:
+                err_body = exc.response.json()
+                raw_err = str(err_body.get("error_description") or err_body.get("msg") or "")
+                if "confirm" in raw_err.lower():
+                    detail_msg = "Please verify your official email before signing in."
+            except Exception:
+                pass
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail_msg)
+
+        access_token = str(token_data.get("access_token", ""))
+        sb_user = token_data.get("user") or {}
+        if not access_token or not sb_user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid employee credentials.")
+
+        user = _supabase_user_to_auth_user(sb_user, access_token)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is suspended or inactive. Contact your administrator.",
+            )
+
+        rate_limiter.clear_failures(identifier.lower())
+        expires_in = int(token_data.get("expires_in") or 3600)
+        expires_at = (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat()
+        _set_session_cookie(response, access_token, payload.remember_me)
+        return AuthSessionResponse(expires_at=expires_at, employee=_to_profile_out(user))
 
     row = db.execute(
         """
@@ -630,6 +825,16 @@ def logout_employee(
         raw_token = authorization[7:].strip()
 
     if raw_token:
+        if is_supabase_configured():
+            sb_auth = get_supabase_auth()
+            if sb_auth:
+                try:
+                    sb_auth.sign_out(raw_token)
+                except Exception:
+                    pass
+            response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+            return {"success": True}
+
         token_digest = hash_token(raw_token)
         row = db.execute(
             "SELECT user_id FROM sessions WHERE session_token_hash = ?",

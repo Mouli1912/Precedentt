@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+const publicApiUrl = process.env.NEXT_PUBLIC_API_URL || '';
 const BACKEND_BASE_URL = (
   process.env.BACKEND_API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
+  (publicApiUrl.startsWith('http://') || publicApiUrl.startsWith('https://') ? publicApiUrl : '') ||
   'http://127.0.0.1:8000'
 ).replace(/\/$/, '');
 

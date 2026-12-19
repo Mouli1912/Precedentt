@@ -2,9 +2,13 @@
 
 import os
 from functools import lru_cache
+from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+_REPO_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+if _REPO_ROOT_ENV.exists():
+    load_dotenv(_REPO_ROOT_ENV)
 load_dotenv()
 
 
@@ -23,6 +27,11 @@ class Settings(BaseModel):
     database_url: str = os.getenv(
         "DATABASE_URL", "postgresql://precedent:precedent@localhost:5432/precedent_db"
     )
+    supabase_url: str = Field(default_factory=lambda: os.getenv("SUPABASE_URL", "").strip())
+    supabase_anon_key: str = Field(default_factory=lambda: os.getenv("SUPABASE_ANON_KEY", "").strip())
+    supabase_service_role_key: str = Field(
+        default_factory=lambda: os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
     auth_database_url: str = Field(
         default_factory=lambda: os.getenv("AUTH_DATABASE_URL", "sqlite:///./precedent_auth.db")
     )
@@ -31,6 +40,9 @@ class Settings(BaseModel):
         default_factory=lambda: os.getenv("AUTH_ALLOWED_DOMAINS", "precedent.dev,company.internal")
     )
     auth_invite_code: str = Field(default_factory=lambda: os.getenv("AUTH_INVITE_CODE", ""))
+    auth_allow_self_registration: bool = Field(
+        default_factory=lambda: os.getenv("AUTH_ALLOW_SELF_REGISTRATION", "true").lower() == "true"
+    )
     auth_enforce_api: bool = Field(
         default_factory=lambda: os.getenv("AUTH_ENFORCE_API", "true").lower() == "true"
     )
