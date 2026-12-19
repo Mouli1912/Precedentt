@@ -37,6 +37,31 @@ export interface RegisterPayload {
   password: string;
   confirm_password: string;
   invite_code: string;
+  accept_terms?: boolean;
+}
+
+export function validatePasswordStrength(password: string): string | null {
+  if (password.length < 8) {
+    return 'Password must be at least 8 characters long.';
+  }
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password)) {
+    return 'Password must include uppercase, lowercase, and numeric characters.';
+  }
+  return null;
+}
+
+export function getPasswordStrengthScore(password: string): {
+  score: number;
+  label: string;
+} {
+  if (!password) return { score: 0, label: 'Enter a password' };
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password) || password.length >= 12) score += 1;
+  const labels = ['Too weak', 'Weak', 'Fair', 'Strong', 'Very strong'];
+  return { score, label: labels[score] || 'Weak' };
 }
 
 export interface RegisterResponse {
@@ -116,6 +141,7 @@ export async function fetchCurrentEmployee(): Promise<EmployeeProfile | null> {
     const res = await fetch(`${AUTH_API_BASE}/me`, {
       method: 'GET',
       credentials: 'include',
+      cache: 'no-store',
     });
     if (!res.ok) {
       return null;

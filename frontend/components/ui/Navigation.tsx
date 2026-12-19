@@ -33,6 +33,7 @@ const PUBLIC_NAV_ROUTES = new Set([
   '/',
   '/login',
   '/register',
+  '/signup',
   '/forgot-password',
   '/reset-password',
 ]);

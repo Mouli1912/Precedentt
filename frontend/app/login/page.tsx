@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   BrainCircuit,
   Building2,
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -31,20 +32,36 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('registered') === '1') {
-      setSuccessMsg('Account created successfully. Please sign in to continue.');
-    }
+    const frame = window.requestAnimationFrame(() => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('registered') === '1') {
+        setSuccessMsg('Account created successfully. Sign in with your email or Employee ID.');
+      } else if (params.get('reset') === '1') {
+        setSuccessMsg('Your password has been updated. Sign in with your new password.');
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier) {
+      setErrorMsg('Please enter your email address or Employee ID.');
+      return;
+    }
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const session = await loginEmployee({
-        identifier: identifier.trim(),
+        identifier: trimmedIdentifier,
         password,
         remember_me: rememberMe,
       });
@@ -98,6 +115,16 @@ export default function LoginPage() {
               </p>
             </div>
 
+            {successMsg && (
+              <div
+                role="status"
+                className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
             {errorMsg && (
               <div
                 role="alert"
@@ -107,16 +134,7 @@ export default function LoginPage() {
               </div>
             )}
 
-            {successMsg && !errorMsg && (
-              <div
-                role="status"
-                className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700"
-              >
-                {successMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+            <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
               {/* Email or Employee ID */}
               <div>
                 <label
@@ -208,6 +226,36 @@ export default function LoginPage() {
                 <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
               </button>
             </form>
+
+            <div className="mt-5 rounded-xl border border-[#E6E0FF] bg-[#F5F3FF]/70 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#0F172A]">Demo Account</p>
+                  <p className="mt-0.5 truncate text-[11px] text-[#475569]">
+                    <span className="font-mono">demo@precedent.dev</span> &middot;{' '}
+                    <span className="font-mono">DemoUser123!</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIdentifier('demo@precedent.dev');
+                    setPassword('DemoUser123!');
+                    setErrorMsg(null);
+                  }}
+                  className="shrink-0 rounded-lg border border-[#DDD6FE] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#6528F5] transition-colors hover:bg-[#EDE9FE]"
+                >
+                  Use Demo
+                </button>
+              </div>
+            </div>
+
+            <p className="mt-5 text-center text-xs text-[#475569]">
+              New to Precedent?{' '}
+              <Link href="/register" className="font-semibold text-[#6528F5] hover:underline">
+                Create an account
+              </Link>
+            </p>
           </div>
 
           <div className="mt-8 border-t border-[#F1F5F9] pt-5 text-center">

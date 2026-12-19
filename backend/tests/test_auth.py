@@ -245,3 +245,70 @@ def test_forgot_reset_password_and_token_reuse_rejection(tmp_path: Any, monkeypa
         json={"identifier": "maya@precedent.dev", "password": "NewPassword456!"},
     )
     assert new_login.status_code == 200
+
+
+def test_registration_validation_and_remember_me_cookie(tmp_path: Any, monkeypatch: Any) -> None:
+    client = _setup_test_client(tmp_path, monkeypatch)
+    _seed_directory_employee("EMP-1042", "maya@precedent.dev")
+
+    base_payload = {
+        "full_name": "Maya Patel",
+        "employee_id": "EMP-1042",
+        "official_email": "maya@precedent.dev",
+        "phone_number": "+1-555-0142",
+        "department": "Engineering",
+        "designation": "Senior SRE",
+        "team": "Platform",
+        "password": "StrongPassword123!",
+        "confirm_password": "StrongPassword123!",
+        "accept_terms": True,
+    }
+
+    # Terms not accepted
+    no_terms = client.post("/api/auth/register", json={**base_payload, "accept_terms": False})
+    assert no_terms.status_code == 400
+
+    # Weak password (missing uppercase/digits)
+    weak_pw = client.post(
+        "/api/auth/register",
+        json={**base_payload, "password": "alllowercase", "confirm_password": "alllowercase"},
+    )
+    assert weak_pw.status_code == 400
+
+    # Mismatched passwords
+    mismatch = client.post(
+        "/api/auth/register",
+        json={**base_payload, "confirm_password": "DifferentPassword123!"},
+    )
+    assert mismatch.status_code == 400
+
+    # Invalid email format
+    bad_email = client.post(
+        "/api/auth/register",
+        json={**base_payload, "official_email": "not-an-email"},
+    )
+    assert bad_email.status_code == 400
+
+    # Valid registration
+    ok = client.post("/api/auth/register", json=base_payload)
+    assert ok.status_code == 201
+
+    # Empty login fields rejected
+    empty_login = client.post("/api/auth/login", json={"identifier": "", "password": ""})
+    assert empty_login.status_code == 422
+
+    # Remember me false -> 8h (28800s)
+    short_login = client.post(
+        "/api/auth/login",
+        json={"identifier": "maya@precedent.dev", "password": "StrongPassword123!", "remember_me": False},
+    )
+    assert short_login.status_code == 200
+    assert "Max-Age=28800" in short_login.headers.get("set-cookie", "")
+
+    # Remember me true -> 30d (2592000s)
+    long_login = client.post(
+        "/api/auth/login",
+        json={"identifier": "maya@precedent.dev", "password": "StrongPassword123!", "remember_me": True},
+    )
+    assert long_login.status_code == 200
+    assert "Max-Age=2592000" in long_login.headers.get("set-cookie", "")

@@ -24,6 +24,7 @@ const PUBLIC_ROUTES = new Set([
   '/',
   '/login',
   '/register',
+  '/signup',
   '/forgot-password',
   '/reset-password',
 ]);
@@ -31,6 +32,7 @@ const PUBLIC_ROUTES = new Set([
 const AUTH_ONLY_ENTRY_ROUTES = new Set([
   '/login',
   '/register',
+  '/signup',
   '/forgot-password',
   '/reset-password',
 ]);
@@ -64,6 +66,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        void refreshSession();
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [refreshSession]);
 
   const setEmployeeSession = useCallback((next: EmployeeProfile) => {
     setEmployee(next);
