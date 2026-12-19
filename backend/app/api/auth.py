@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+import logging
 import re
+import smtplib
 import sqlite3
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -16,11 +20,13 @@ from app.core.security import (
     hash_password,
     hash_token,
     rate_limiter,
+    validate_password_strength,
     verify_password,
 )
 from app.db.models import AuthenticatedUser
 from app.db.session import get_db_session
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 SESSION_COOKIE_NAME = "precedent_session"
@@ -57,6 +63,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     confirm_password: str = Field(..., min_length=8, max_length=128)
     invite_code: str = Field(default="", max_length=128)
+    accept_terms: bool = Field(default=True)
 
 
 class RegisterResponse(BaseModel):
@@ -294,8 +301,11 @@ def register_employee(
     normalized_email = payload.official_email.strip().lower()
     normalized_emp_id = payload.employee_id.strip().upper()
 
+    if not payload.accept_terms:
+        raise HTTPException(status_code=400, detail="You must accept the Terms and Conditions to create an account.")
     if payload.password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="Passwords do not match.")
+    validate_password_strength(payload.password)
     if not _EMAIL_RE.match(normalized_email):
         raise HTTPException(status_code=400, detail="Enter a valid official company email address.")
     if not _EMPLOYEE_ID_RE.match(normalized_emp_id):
@@ -580,6 +590,7 @@ def login_employee(
     db.commit()
 
     _set_session_cookie(response, raw_session_token, payload.remember_me)
+    response.headers["Cache-Control"] = "no-store"
     log_auth_audit(
         db,
         "login_success",
@@ -609,8 +620,12 @@ def login_employee(
 
 
 @router.get("/me", response_model=EmployeeProfileOut)
-def get_me(user: Optional[AuthenticatedUser] = Depends(get_current_employee)) -> EmployeeProfileOut:
+def get_me(
+    response: Response,
+    user: Optional[AuthenticatedUser] = Depends(get_current_employee),
+) -> EmployeeProfileOut:
     """Return the currently authenticated employee profile."""
+    response.headers["Cache-Control"] = "no-store"
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated.")
     return _to_profile_out(user)
@@ -646,7 +661,34 @@ def logout_employee(
             )
 
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.headers["Cache-Control"] = "no-store"
     return {"success": True}
+
+
+def _send_password_reset_email(recipient_email: str, reset_url: str) -> None:
+    """Send a password reset email via configured SMTP server, or log in dev mode."""
+    settings = get_settings()
+    if not settings.smtp_host:
+        logger.info("Password reset link generated for %s: %s", recipient_email, reset_url)
+        return
+
+    msg = EmailMessage()
+    msg["Subject"] = "Precedent — Password Reset Request"
+    msg["From"] = settings.smtp_from
+    msg["To"] = recipient_email
+    msg.set_content(
+        "You requested a password reset for your Precedent account.\n\n"
+        f"Reset your password using the link below (expires in 30 minutes):\n{reset_url}\n\n"
+        "If you did not request this, you can safely ignore this email."
+    )
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+            server.starttls()
+            if settings.smtp_user and settings.smtp_password:
+                server.login(settings.smtp_user, settings.smtp_password)
+            server.send_message(msg)
+    except Exception:
+        logger.exception("Failed to deliver password reset email to %s", recipient_email)
 
 
 @router.post("/forgot-password")
@@ -662,7 +704,7 @@ def forgot_password(
     identifier = payload.identifier.strip()
     row = db.execute(
         """
-        SELECT u.id AS user_id, u.employee_id, u.account_status, e.employment_status
+        SELECT u.id AS user_id, u.employee_id, u.email, u.account_status, e.employment_status
         FROM users u
         JOIN employees e ON e.id = u.employee_pk
         WHERE LOWER(u.email) = ? OR UPPER(u.employee_id) = ?
@@ -686,6 +728,9 @@ def forgot_password(
             (int(row["user_id"]), hash_token(raw_token), expires_at, now.isoformat()),
         )
         db.commit()
+        settings = get_settings()
+        reset_url = f"{settings.app_base_url.rstrip('/')}/reset-password?token={quote(raw_token)}"
+        _send_password_reset_email(str(row["email"]), reset_url)
         log_auth_audit(
             db,
             "forgot_password_requested",
@@ -693,7 +738,7 @@ def forgot_password(
             employee_id=str(row["employee_id"]),
             ip_address=ip,
         )
-        if get_settings().auth_dev_expose_reset_token:
+        if settings.auth_dev_expose_reset_token:
             result["reset_token"] = raw_token
 
     return result
@@ -708,6 +753,7 @@ def reset_password(
     """Complete password reset using a valid single-use reset token and invalidate sessions."""
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="Passwords do not match.")
+    validate_password_strength(payload.new_password)
 
     token_digest = hash_token(payload.token.strip())
     record = db.execute(
@@ -746,6 +792,7 @@ def change_password(
     """Allow an authenticated employee to change their password."""
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="New passwords do not match.")
+    validate_password_strength(payload.new_password)
 
     row = db.execute("SELECT password_hash FROM users WHERE id = ?", (user.user_id,)).fetchone()
     if not row or not verify_password(payload.current_password, str(row["password_hash"])):

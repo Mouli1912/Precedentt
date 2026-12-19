@@ -29,6 +29,23 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
+def validate_password_strength(password: str) -> None:
+    """Enforce baseline password complexity rules."""
+    if len(password) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 8 characters long.",
+        )
+    has_upper = any(ch.isupper() for ch in password)
+    has_lower = any(ch.islower() for ch in password)
+    has_digit = any(ch.isdigit() for ch in password)
+    if not (has_upper and has_lower and has_digit):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must include uppercase, lowercase, and numeric characters.",
+        )
+
+
 def generate_token(nbytes: int = 32) -> str:
     """Generate a cryptographically secure URL-safe random token."""
     return secrets.token_urlsafe(nbytes)

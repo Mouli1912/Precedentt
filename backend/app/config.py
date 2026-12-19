@@ -43,6 +43,14 @@ class Settings(BaseModel):
     auth_dev_expose_reset_token: bool = Field(
         default_factory=lambda: os.getenv("AUTH_DEV_EXPOSE_RESET_TOKEN", "false").lower() == "true"
     )
+    app_base_url: str = Field(
+        default_factory=lambda: os.getenv("APP_BASE_URL", "http://localhost:3000")
+    )
+    smtp_host: str = Field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
+    smtp_port: int = Field(default_factory=lambda: int(os.getenv("SMTP_PORT", "587")))
+    smtp_user: str = Field(default_factory=lambda: os.getenv("SMTP_USER", ""))
+    smtp_password: str = Field(default_factory=lambda: os.getenv("SMTP_PASSWORD", ""))
+    smtp_from: str = Field(default_factory=lambda: os.getenv("SMTP_FROM", "noreply@precedent.dev"))
     cors_origins: str = Field(
         default_factory=lambda: os.getenv(
             "CORS_ORIGINS",
