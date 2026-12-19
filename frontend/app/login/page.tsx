@@ -226,6 +226,29 @@ export default function LoginPage() {
               </button>
             </form>
 
+            <div className="mt-5 rounded-xl border border-[#E6E0FF] bg-[#F5F3FF]/70 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#0F172A]">Demo Account</p>
+                  <p className="mt-0.5 truncate text-[11px] text-[#475569]">
+                    <span className="font-mono">demo@precedent.dev</span> &middot;{' '}
+                    <span className="font-mono">DemoUser123!</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIdentifier('demo@precedent.dev');
+                    setPassword('DemoUser123!');
+                    setErrorMsg(null);
+                  }}
+                  className="shrink-0 rounded-lg border border-[#DDD6FE] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#6528F5] transition-colors hover:bg-[#EDE9FE]"
+                >
+                  Use Demo
+                </button>
+              </div>
+            </div>
+
             <p className="mt-5 text-center text-xs text-[#475569]">
               New to Precedent?{' '}
               <Link href="/register" className="font-semibold text-[#6528F5] hover:underline">
