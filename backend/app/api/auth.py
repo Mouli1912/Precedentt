@@ -6,9 +6,10 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 import logging
 import re
+import secrets
 import smtplib
 import sqlite3
-from typing import Optional
+from typing import Any, Dict, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
@@ -25,7 +26,12 @@ from app.core.security import (
     verify_password,
 )
 from app.db.models import AuthenticatedUser
-from app.db.session import get_db_session
+from app.db.session import (
+    get_db_session,
+    get_supabase_auth,
+    get_supabase_client,
+    is_supabase_configured,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
