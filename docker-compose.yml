@@ -44,6 +44,7 @@ services:
       - PORT=3000
       - NEXT_PUBLIC_USE_MOCK=false
       - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - BACKEND_API_URL=http://precedent-api:8000
     depends_on:
       - precedent-api
     restart: unless-stopped
