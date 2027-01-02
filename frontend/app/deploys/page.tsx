@@ -142,6 +142,8 @@ export default function DeploysPage() {
                 <option value="checkout">checkout</option>
                 <option value="payments">payments</option>
                 <option value="search">search</option>
+                <option value="fulfillment">fulfillment</option>
+                <option value="identity">identity</option>
               </select>
             </div>
 
